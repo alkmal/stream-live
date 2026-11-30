@@ -536,13 +536,21 @@ class _SeriesDetailsWidgetState extends State<SeriesDetailsWidget>
                                                       homeGetxController
                                                           .changeSelectedSeriesEpisodesIndex(
                                                               index);
-                                                      final url =
-                                                          contentPlaybackUrl(
-                                                        contentId: episodeId,
-                                                        type: 'series',
-                                                        extension:
-                                                            containerExtension,
-                                                      );
+                                                      final directSource =
+                                                          episode.directSource
+                                                                  ?.toString()
+                                                                  .trim() ??
+                                                              '';
+                                                      final url = directSource
+                                                              .isNotEmpty
+                                                          ? directSource
+                                                          : contentPlaybackUrl(
+                                                              contentId:
+                                                                  episodeId,
+                                                              type: 'series',
+                                                              extension:
+                                                                  containerExtension,
+                                                            );
                                                       await Get.to(() =>
                                                           PlayerScreen(
                                                             // () => VlcPlayerScreen(
@@ -784,14 +792,22 @@ class _SeriesDetailsWidgetState extends State<SeriesDetailsWidget>
                                                                 .changeSelectedSeriesEpisodesIndex(
                                                                     index);
 
-                                                            final url =
-                                                                contentPlaybackUrl(
-                                                              contentId:
-                                                                  episodeId,
-                                                              type: 'series',
-                                                              extension:
-                                                                  containerExtension,
-                                                            );
+                                                            final directSource = episode
+                                                                    .directSource
+                                                                    ?.toString()
+                                                                    .trim() ??
+                                                                '';
+                                                            final url = directSource
+                                                                    .isNotEmpty
+                                                                ? directSource
+                                                                : contentPlaybackUrl(
+                                                                    contentId:
+                                                                        episodeId,
+                                                                    type:
+                                                                        'series',
+                                                                    extension:
+                                                                        containerExtension,
+                                                                  );
 
                                                             downloadController
                                                                 .addToDownloadQueue(
@@ -846,8 +862,7 @@ class _SeriesDetailsWidgetState extends State<SeriesDetailsWidget>
                                             Obx(() {
                                               if (downloadController
                                                       .isDownloading.value &&
-                                                  downloadController
-                                                          .name ==
+                                                  downloadController.name ==
                                                       videoTitle) {
                                                 return Row(
                                                   mainAxisSize:

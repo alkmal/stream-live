@@ -17,7 +17,6 @@ import 'package:iptv/database/database_helper.dart';
 import 'package:iptv/shared_preferences/shared_pref_controller.dart';
 import 'package:iptv/utils/app_helper.dart';
 import 'package:iptv/utils/circal_animated.dart';
-import 'package:iptv/utils/friendly_routes.dart';
 import 'package:iptv/utils/stream_url_builder.dart';
 
 class LiveScreen extends StatefulWidget {
@@ -45,6 +44,7 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
   String _retryMessage = '';
   // bool _isLoading = false;
   bool _showMenu = true;
+  bool _hasInitializedWebMenu = false;
   bool _showFocusIndex = false;
   bool _isRetrying = false;
   bool _showPlayPauseArrow = false;
@@ -113,6 +113,15 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
     }
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (kIsWeb && !_hasInitializedWebMenu) {
+      _showMenu = MediaQuery.sizeOf(context).width >= 700;
+      _hasInitializedWebMenu = true;
+    }
+  }
+
   Future<void> _ensureWebListLoaded() async {
     if (!mounted) return;
     if (homeGetxController.categories.isEmpty) {
@@ -124,6 +133,13 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
     if (homeGetxController.streamsFilterd.isEmpty &&
         homeGetxController.categories.isNotEmpty) {
       homeGetxController.filterStreams(load: false);
+    }
+    if ((_webStreamUrl == null || _webStreamUrl!.isEmpty) &&
+        homeGetxController.streamsFilterd.isNotEmpty) {
+      final firstStream = homeGetxController.streamsFilterd.first;
+      homeGetxController.changeSelectedStreamName(firstStream.name ?? '');
+      final url = streamPlaybackUrl(firstStream);
+      _playStream(url, firstStream.name ?? '');
     }
   }
 
@@ -257,6 +273,7 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
                 children: [
                   webPlayerActive
                       ? WebHlsPlayer(
+                          key: ValueKey(_webStreamUrl),
                           url: streamUrlWithDeviceId(_webStreamUrl!),
                           title: _webStreamName ?? 'Stream Live',
                         )
@@ -583,19 +600,17 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
                                           }
                                         },
                                         onTap: () async {
-                                          final stream = homeGetxController
-                                              .streamsFilterd[index];
-                                          if (kIsWeb &&
-                                              stream.streamId != null) {
-                                            Get.toNamed(liveRoute(stream),
-                                                arguments: stream);
-                                            return;
-                                          }
                                           _isRetrying = false;
                                           setState(() {
                                             _errorText = '';
                                             _retryCount = 0;
                                             _retryMessage = '';
+                                            if (kIsWeb &&
+                                                MediaQuery.sizeOf(context)
+                                                        .width <
+                                                    700) {
+                                              _showMenu = false;
+                                            }
                                           });
 
                                           homeGetxController
@@ -811,7 +826,7 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
 
   String _buildStreamUrl({required int index}) {
     final stream = homeGetxController.streamsFilterd[index];
-    return streamPlaybackUrl(stream, preferWebHls: kIsWeb);
+    return streamPlaybackUrl(stream);
   }
 
   void _playStream(String url, String name) async {

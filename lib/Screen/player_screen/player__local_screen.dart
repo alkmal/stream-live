@@ -145,7 +145,8 @@ class _PlayerLocalScreenState extends State<PlayerLocalScreen>
                                   child: Container(
                                     width: Get.width * 0.5,
                                     height: Get.height,
-                                    color: AppColors.redColor.withValues(alpha: 0.0),
+                                    color: AppColors.redColor
+                                        .withValues(alpha: 0.0),
                                     child: Center(
                                       child: Visibility(
                                           visible: onPreviousLongPressed,
@@ -163,8 +164,8 @@ class _PlayerLocalScreenState extends State<PlayerLocalScreen>
                                       onNextLongPressedEnd(),
                                   child: Container(
                                     width: Get.width * 0.5,
-                                    color:
-                                        AppColors.greenColor.withValues(alpha: 0.0),
+                                    color: AppColors.greenColor
+                                        .withValues(alpha: 0.0),
                                     child: Center(
                                       child: Visibility(
                                           visible: onNextLongPressed,
@@ -410,6 +411,22 @@ class _PlayerLocalScreenState extends State<PlayerLocalScreen>
                       //     ),
                       //   ),
 
+                      Positioned(
+                        top: 16,
+                        left: 16,
+                        child: SafeArea(
+                          child: Material(
+                            color: Colors.black54,
+                            shape: const CircleBorder(),
+                            child: IconButton(
+                              tooltip: 'رجوع',
+                              icon: const Icon(Icons.arrow_back_rounded,
+                                  color: AppColors.whiteColor),
+                              onPressed: () => Get.back(),
+                            ),
+                          ),
+                        ),
+                      ),
                       if (_showControls)
                         Positioned(
                           bottom: 0,

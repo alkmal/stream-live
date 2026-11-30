@@ -414,13 +414,19 @@ class _LoginScreenState extends State<LoginScreen> with AppHelper {
                   ),
                 ),
               ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         Center(
           child: InkWell(
             onTap: () {
               Get.to(() => const PublicScreen());
             },
-            child: const Text('تجربة سيرفر اخر ؟'),
+            child: Text(
+              'ربط سيرفر خارجي / تجربة سيرفر آخر ؟',
+              style: AppStyles().font14(
+                color: AppColors.primryColor,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
         ),
       ],

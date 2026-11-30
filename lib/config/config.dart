@@ -22,6 +22,12 @@ final globalHelper = GlobalHelper();
 void getOperator() async {
   permission();
   operatorModel = await ApiController().getOperator();
+
+  if (kIsWeb) {
+    navigate(isTest: false);
+    return;
+  }
+
   String version = await ApiController().getAppVersion(); // الحصول على الإصدار
   String buildNumber =
       await ApiController().getBuildNumber(); // الحصول على رقم البناء
@@ -102,7 +108,7 @@ void getOperator() async {
 }
 
 void navigate({required bool isTest}) async {
-  final operatorType = _platformType(isTest: isTest);
+  final operatorType = kIsWeb ? 'private' : _platformType(isTest: isTest);
   if (operatorType != SharedPrefController().typeOperator) {
     final pendingRoute = SharedPrefController().pendingRoute;
     await SharedPrefController().clear();
@@ -121,7 +127,7 @@ void navigate({required bool isTest}) async {
     Get.offAll(() => (operatorType == 'private' ||
             (operatorType == 'operator' &&
                 SharedPrefController().operator != null))
-        ? const LoginScreen()
+        ? LoginScreen()
         : operatorType == 'operator' && SharedPrefController().operator == null
             ? const OperatorScreen()
             : operatorType == 'public'
@@ -192,11 +198,16 @@ List<int> _versionParts(String version) {
 }
 
 void _openManualLogin() {
+  if (kIsWeb) {
+    navigate(isTest: false);
+    return;
+  }
   isSendOperator = false;
   Get.offAll(() => const PublicScreen());
 }
 
 void permission() async {
+  if (kIsWeb) return;
   if (!await Permission.notification.isGranted) {
     await Permission.notification.request();
   }

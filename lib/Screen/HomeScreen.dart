@@ -5,12 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:iptv/Screen/SplashScreen.dart';
 import 'package:iptv/Screen/Widget/appBarrWidget.dart';
-import 'package:iptv/Screen/bn_screens/live_screen.dart';
-import 'package:iptv/Screen/bn_screens/movie_screen.dart';
-import 'package:iptv/Screen/bn_screens/series_screen.dart';
 import 'package:iptv/api/api_controller/api_controller.dart';
 import 'package:iptv/api/api_helper.dart';
-import 'package:iptv/app_material/app_colors.dart';
 import 'package:iptv/app_material/app_styles.dart';
 import 'package:iptv/controller/download_getx_controller.dart';
 // import 'package:iptv/controller/download_getx_controller.dart';
@@ -105,13 +101,13 @@ class _HomeScreenState extends State<HomeScreen>
     getProfile();
     getStreams();
 
-    if (SharedPrefController().lastUrl != null) {
+    final savedStreamName = SharedPrefController().streamName;
+    if (SharedPrefController().lastUrl != null && savedStreamName != null) {
       // controller.setDataSource(
       //   '${SharedPrefController().lastUrl}$stringHeader',
       //   autoPlay: true,
       // );
-      homeGetxController
-          .changeSelectedStreamName(SharedPrefController().streamName!);
+      homeGetxController.changeSelectedStreamName(savedStreamName);
       homeGetxController.changeSelectedCategoryIndex(
           SharedPrefController().selectedCategoryIndex);
     }
@@ -166,9 +162,9 @@ class _HomeScreenState extends State<HomeScreen>
         clearData: widget.forceUpdate || mustRefresh);
     await homeGetxController.getStreams(
         clearData: widget.forceUpdate || mustRefresh);
-    homeGetxController.getMovieCategories(clearData: widget.forceUpdate);
+    await homeGetxController.getMovieCategories(clearData: widget.forceUpdate);
     await homeGetxController.getMovieStreams(clearData: widget.forceUpdate);
-    homeGetxController.getSeriesCategories(clearData: widget.forceUpdate);
+    await homeGetxController.getSeriesCategories(clearData: widget.forceUpdate);
     await homeGetxController.getSeriesStreams(clearData: widget.forceUpdate);
   }
 
@@ -185,549 +181,438 @@ class _HomeScreenState extends State<HomeScreen>
     enableWakeLock();
 
     final screenWidth = MediaQuery.of(context).size.width;
-    final horizontalPadding = screenWidth * 0.01;
-    final tileWidth = screenWidth * 0.30;
+    final isPortrait = screenWidth < 700 ||
+        MediaQuery.of(context).orientation == Orientation.portrait;
 
     return Scaffold(
       appBar: const AppBar_Widget(
         showBack: false,
       ),
       body: SafeArea(
-        child: Padding(
-          padding:
-              EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 30),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Obx(() {
-                return InkWell(
-                  onTap: () async {
-                    // Get.to(() => VideoPlayerPage());
-                    await Get.toNamed('/live');
-                    setState(() {});
-                    enableWakeLock();
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Container(
-                      height: double.infinity,
-                      width: tileWidth,
-                      decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            begin: Alignment.topRight,
-                            end: Alignment.bottomLeft,
-                            colors: [
-                              Colors.blue,
-                              Colors.green,
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(10),
-                          color: Colors.blueGrey),
-                      child: Stack(
-                        children: [
-                          Center(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(
-                                  Icons.play_circle_outline,
-                                  color: AppColors.whiteColor,
-                                  size: 80,
-                                ),
-                                const SizedBox(
-                                  height: 10,
-                                ),
-                                Text(
-                                  'بث مباشر',
-                                  style: AppStyles().font16(
-                                    color: AppColors.whiteColor,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Align(
-                            alignment: AlignmentDirectional.bottomStart,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 20, vertical: 10),
-                              width: double.infinity,
-                              height: 50,
-                              decoration: const BoxDecoration(
-                                color: Colors.black12,
-                                borderRadius: BorderRadius.only(
-                                    bottomLeft: Radius.circular(10),
-                                    bottomRight: Radius.circular(10)),
-                              ),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      '${homeGetxController.streams.length} بث',
-                                      maxLines: 1,
-                                      style: AppStyles().font16(
-                                        color: AppColors.whiteColor,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                  InkWell(
-                                    onTap: () {
-                                      if (homeGetxController
-                                              .isLoadingMovieStream.value ||
-                                          homeGetxController
-                                              .isLoadingSeriesStream.value) {
-                                        updateDialog();
-                                        return;
-                                      }
-                                      homeGetxController.getCategories(
-                                          clearData: true);
-                                      homeGetxController.getStreams(
-                                          clearData: true);
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 5, vertical: 1),
-                                      decoration: BoxDecoration(
-                                          borderRadius:
-                                              BorderRadius.circular(10),
-                                          border: Border.all(
-                                              color: Colors.white12)),
-                                      child: Focus(
-                                        onFocusChange: (hasFocus) {
-                                          if (hasFocus) {
-                                            // Change to the main color when focused
-                                            setState(() {
-                                              isLiveFocused = true;
-                                            });
-                                          } else {
-                                            // Revert to the default color when not focused
-                                            setState(() {
-                                              isLiveFocused = false;
-                                            });
-                                          }
-                                        },
-                                        child: Row(
-                                          children: [
-                                            Text(
-                                              homeGetxController
-                                                      .isLoadingStream.value
-                                                  // ? '${homeGetxController.streamPrcent.value} %'
-                                                  ? 'جاري التحديث'
-                                                  : 'تحديث ',
-                                              style: AppStyles().font14(
-                                                color: isLiveFocused
-                                                    ? AppColors.primryColor
-                                                    : AppColors.whiteColor,
-                                                fontWeight: FontWeight.w400,
-                                              ),
-                                            ),
-                                            homeGetxController
-                                                    .isLoadingStream.value
-                                                ? const Padding(
-                                                    padding:
-                                                        EdgeInsets.all(3.0),
-                                                    child: SizedBox(
-                                                      width: 20,
-                                                      height: 20,
-                                                      child:
-                                                          CircularProgressIndicator(
-                                                        strokeWidth: 2,
-                                                        valueColor:
-                                                            AlwaysStoppedAnimation<
-                                                                    Color>(
-                                                                AppColors
-                                                                    .whiteColor),
-                                                      ),
-                                                    ),
-                                                  )
-                                                : Icon(
-                                                    Icons.update,
-                                                    color: isLiveFocused
-                                                        ? AppColors.primryColor
-                                                        : AppColors.whiteColor,
-                                                  ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          )
-                        ],
-                      ),
+        child: isPortrait
+            ? Obx(() {
+                return ListView(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                  children: [
+                    _buildResponsiveCard(
+                      context: context,
+                      isPortrait: true,
+                      title: 'بث مباشر',
+                      countText: '${homeGetxController.streams.length} بث متاح',
+                      icon: Icons.play_circle_outline,
+                      gradientColors: const [Colors.blue, Colors.green],
+                      isLoading: homeGetxController.isLoadingStream.value,
+                      onTap: () async {
+                        await Get.toNamed('/live');
+                        setState(() {});
+                        enableWakeLock();
+                      },
+                      onRefresh: () {
+                        if (homeGetxController.isLoadingMovieStream.value ||
+                            homeGetxController.isLoadingSeriesStream.value) {
+                          updateDialog();
+                          return;
+                        }
+                        homeGetxController.getCategories(clearData: true);
+                        homeGetxController.getStreams(clearData: true);
+                      },
                     ),
-                  ),
+                    const SizedBox(height: 16),
+                    _buildResponsiveCard(
+                      context: context,
+                      isPortrait: true,
+                      title: 'أفلام',
+                      countText:
+                          '${homeGetxController.movieStreams.length} فلم متاح',
+                      icon: Icons.movie_filter_outlined,
+                      gradientColors: const [Colors.orange, Colors.redAccent],
+                      isLoading: homeGetxController.isLoadingMovieStream.value,
+                      onTap: () async {
+                        await Get.toNamed('/movies');
+                        setState(() {});
+                        enableWakeLock();
+                      },
+                      onRefresh: () {
+                        if (homeGetxController.isLoadingStream.value ||
+                            homeGetxController.isLoadingSeriesStream.value) {
+                          updateDialog();
+                          return;
+                        }
+                        homeGetxController.getMovieCategories(clearData: true);
+                        homeGetxController.getMovieStreams(clearData: true);
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    _buildResponsiveCard(
+                      context: context,
+                      isPortrait: true,
+                      title: 'مسلسلات',
+                      countText:
+                          '${homeGetxController.seriesStreams.length} مسلسل متاح',
+                      icon: Icons.live_tv_rounded,
+                      gradientColors: const [Colors.blue, Colors.deepPurple],
+                      isLoading: homeGetxController.isLoadingSeriesStream.value,
+                      onTap: () async {
+                        await Get.toNamed('/series');
+                        setState(() {});
+                        enableWakeLock();
+                      },
+                      onRefresh: () async {
+                        if (homeGetxController.isLoadingMovieStream.value ||
+                            homeGetxController.isLoadingStream.value) {
+                          updateDialog();
+                          return;
+                        }
+                        await DatabaseHelper.instance
+                            .deleteWatchProgressByContentType('series');
+                        await homeGetxController.getSeriesCategories(
+                            clearData: true);
+                        await homeGetxController.getSeriesStreams(
+                            clearData: true);
+                      },
+                    ),
+                  ],
                 );
-              }),
-              Obx(() {
-                return InkWell(
-                  onTap: () async {
-                    await Get.toNamed('/movies');
-                    setState(() {});
-                    enableWakeLock();
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Container(
-                      height: double.infinity,
-                      width: tileWidth,
-                      decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            begin: Alignment.topRight,
-                            end: Alignment.bottomLeft,
-                            colors: [
-                              Colors.yellow,
-                              Colors.red,
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(10),
-                          color: Colors.blueGrey),
-                      child: Stack(
-                        children: [
-                          Center(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(
-                                  Icons.movie_filter_outlined,
-                                  color: AppColors.whiteColor,
-                                  size: 80,
-                                ),
-                                const SizedBox(
-                                  height: 10,
-                                ),
-                                Text(
-                                  'أفلام',
-                                  style: AppStyles().font16(
-                                    color: AppColors.whiteColor,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Align(
-                            alignment: AlignmentDirectional.bottomStart,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 20, vertical: 10),
-                              width: double.infinity,
-                              height: 50,
-                              decoration: const BoxDecoration(
-                                color: Colors.black12,
-                                borderRadius: BorderRadius.only(
-                                    bottomLeft: Radius.circular(10),
-                                    bottomRight: Radius.circular(10)),
-                              ),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      ' ${homeGetxController.movieStreams.length} فلم ',
-                                      maxLines: 1,
-                                      style: AppStyles().font14(
-                                        color: AppColors.whiteColor,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                  // if (homeGetxController
-                                  //     .isLoadingMovieStream.value)
-                                  //   const CircularProgressIndicator(
-                                  //     color: AppColors.whiteColor,
-                                  //   )
-                                  // else
-                                  InkWell(
-                                    onTap: () async {
-                                      if (homeGetxController
-                                              .isLoadingStream.value ||
-                                          homeGetxController
-                                              .isLoadingSeriesStream.value) {
-                                        updateDialog();
-                                        return;
-                                      }
-                                      await DatabaseHelper.instance
-                                          .deleteWatchProgressByContentType(
-                                              'movie'); // لحذف كل البيانات المتعلقة بالمسلسلات
+              })
+            : Padding(
+                padding: EdgeInsets.symmetric(
+                    horizontal: screenWidth * 0.02, vertical: 24),
+                child: Obx(() {
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: _buildResponsiveCard(
+                          context: context,
+                          isPortrait: false,
+                          title: 'بث مباشر',
+                          countText: '${homeGetxController.streams.length} بث',
+                          icon: Icons.play_circle_outline,
+                          gradientColors: const [Colors.blue, Colors.green],
+                          isLoading: homeGetxController.isLoadingStream.value,
+                          onTap: () async {
+                            await Get.toNamed('/live');
+                            setState(() {});
+                            enableWakeLock();
+                          },
+                          onRefresh: () {
+                            if (homeGetxController.isLoadingMovieStream.value ||
+                                homeGetxController
+                                    .isLoadingSeriesStream.value) {
+                              updateDialog();
+                              return;
+                            }
+                            homeGetxController.getCategories(clearData: true);
+                            homeGetxController.getStreams(clearData: true);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: _buildResponsiveCard(
+                          context: context,
+                          isPortrait: false,
+                          title: 'أفلام',
+                          countText:
+                              '${homeGetxController.movieStreams.length} فلم',
+                          icon: Icons.movie_filter_outlined,
+                          gradientColors: const [
+                            Colors.orange,
+                            Colors.redAccent
+                          ],
+                          isLoading:
+                              homeGetxController.isLoadingMovieStream.value,
+                          onTap: () async {
+                            await Get.toNamed('/movies');
+                            setState(() {});
+                            enableWakeLock();
+                          },
+                          onRefresh: () {
+                            if (homeGetxController.isLoadingStream.value ||
+                                homeGetxController
+                                    .isLoadingSeriesStream.value) {
+                              updateDialog();
+                              return;
+                            }
+                            homeGetxController.getMovieCategories(
+                                clearData: true);
+                            homeGetxController.getMovieStreams(clearData: true);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: _buildResponsiveCard(
+                          context: context,
+                          isPortrait: false,
+                          title: 'مسلسلات',
+                          countText:
+                              '${homeGetxController.seriesStreams.length} مسلسل',
+                          icon: Icons.live_tv_rounded,
+                          gradientColors: const [
+                            Colors.blue,
+                            Colors.deepPurple
+                          ],
+                          isLoading:
+                              homeGetxController.isLoadingSeriesStream.value,
+                          onTap: () async {
+                            await Get.toNamed('/series');
+                            setState(() {});
+                            enableWakeLock();
+                          },
+                          onRefresh: () async {
+                            if (homeGetxController.isLoadingMovieStream.value ||
+                                homeGetxController.isLoadingStream.value) {
+                              updateDialog();
+                              return;
+                            }
+                            await DatabaseHelper.instance
+                                .deleteWatchProgressByContentType('series');
+                            homeGetxController.getSeriesCategories(
+                                clearData: true);
+                            homeGetxController.getSeriesStreams(
+                                clearData: true);
+                          },
+                        ),
+                      ),
+                    ],
+                  );
+                }),
+              ),
+      ),
+    );
+  }
 
-                                      homeGetxController.getMovieCategories(
-                                          clearData: true);
-                                      homeGetxController.getMovieStreams(
-                                          clearData: true);
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 5, vertical: 1),
-                                      decoration: BoxDecoration(
-                                          borderRadius:
-                                              BorderRadius.circular(10),
-                                          border: Border.all(
-                                              color: Colors.white12)),
-                                      child: Focus(
-                                        onFocusChange: (hasFocus) {
-                                          if (hasFocus) {
-                                            // Change to the main color when focused
-                                            setState(() {
-                                              isMovieFocused = true;
-                                            });
-                                          } else {
-                                            // Revert to the default color when not focused
-                                            setState(() {
-                                              isMovieFocused = false;
-                                            });
-                                          }
-                                        },
-                                        child: Row(
-                                          children: [
-                                            Text(
-                                              homeGetxController
-                                                      .isLoadingMovieStream
-                                                      .value
-                                                  ? 'جاري التحديث'
-                                                  : 'تحديث ',
-                                              style: AppStyles().font14(
-                                                color: isMovieFocused
-                                                    ? AppColors.primryColor
-                                                    : AppColors.whiteColor,
-                                                fontWeight: FontWeight.w400,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 5),
-                                            homeGetxController
-                                                    .isLoadingMovieStream.value
-                                                ? const Padding(
-                                                    padding:
-                                                        EdgeInsets.all(3.0),
-                                                    child: SizedBox(
-                                                      width: 20,
-                                                      height: 20,
-                                                      child:
-                                                          CircularProgressIndicator(
-                                                        strokeWidth: 2,
-                                                        valueColor:
-                                                            AlwaysStoppedAnimation<
-                                                                    Color>(
-                                                                AppColors
-                                                                    .whiteColor),
-                                                      ),
-                                                    ),
-                                                  )
-                                                : Icon(
-                                                    Icons.update,
-                                                    color: isMovieFocused
-                                                        ? AppColors.primryColor
-                                                        : AppColors.whiteColor,
-                                                  ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          )
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              }),
-              Obx(() {
-                return InkWell(
-                  onTap: () async {
-                    await Get.toNamed('/series');
-                    setState(() {});
-                    enableWakeLock();
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Container(
-                      height: double.infinity,
-                      width: tileWidth,
+  Widget _buildResponsiveCard({
+    required BuildContext context,
+    required bool isPortrait,
+    required String title,
+    required String countText,
+    required IconData icon,
+    required List<Color> gradientColors,
+    required bool isLoading,
+    required VoidCallback onTap,
+    required VoidCallback onRefresh,
+  }) {
+    if (isPortrait) {
+      return InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          height: 145,
+          width: double.infinity,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: gradientColors,
+            ),
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: const [
+              BoxShadow(
+                color: Colors.black26,
+                blurRadius: 8,
+                offset: Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Stack(
+            children: [
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 68,
+                      height: 68,
                       decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            begin: Alignment.topRight,
-                            end: Alignment.bottomLeft,
-                            colors: [
-                              Colors.blue,
-                              Colors.deepPurple,
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(10),
-                          color: Colors.blueGrey),
-                      child: Stack(
+                        color: Colors.white.withValues(alpha: 0.2),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(icon, color: Colors.white, size: 40),
+                    ),
+                    const SizedBox(width: 18),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Center(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(
-                                  Icons.live_tv_rounded,
-                                  color: AppColors.whiteColor,
-                                  size: 80,
-                                ),
-                                const SizedBox(
-                                  height: 10,
-                                ),
-                                Text(
-                                  'مسلسلات',
-                                  style: AppStyles().font16(
-                                    color: AppColors.whiteColor,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
+                          Text(
+                            title,
+                            style: AppStyles().font20(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
-                          Align(
-                            alignment: AlignmentDirectional.bottomStart,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 20, vertical: 10),
-                              width: double.infinity,
-                              height: 50,
-                              decoration: const BoxDecoration(
-                                color: Colors.black12,
-                                borderRadius: BorderRadius.only(
-                                    bottomLeft: Radius.circular(10),
-                                    bottomRight: Radius.circular(10)),
-                              ),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      '${homeGetxController.seriesStreams.length} مسلسل ',
-                                      maxLines: 1,
-                                      style: AppStyles().font14(
-                                        color: AppColors.whiteColor,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                  // if (homeGetxController
-                                  //     .isLoadingSeriesStream.value)
-                                  //   const CircularProgressIndicator(
-                                  //     color: AppColors.whiteColor,
-                                  //   )
-                                  // else
-                                  InkWell(
-                                    onTap: () async {
-                                      if (homeGetxController
-                                              .isLoadingMovieStream.value ||
-                                          homeGetxController
-                                              .isLoadingStream.value) {
-                                        updateDialog();
-                                        return;
-                                      }
-                                      await DatabaseHelper.instance
-                                          .deleteWatchProgressByContentType(
-                                              'series');
-                                      homeGetxController.getSeriesCategories(
-                                          clearData: true);
-                                      homeGetxController.getSeriesStreams(
-                                          clearData: true);
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 5, vertical: 1),
-                                      decoration: BoxDecoration(
-                                          borderRadius:
-                                              BorderRadius.circular(10),
-                                          border: Border.all(
-                                              color: Colors.white12)),
-                                      child: Focus(
-                                        onFocusChange: (hasFocus) {
-                                          if (hasFocus) {
-                                            // Change to the main color when focused
-                                            setState(() {
-                                              isSeriesFocused = true;
-                                            });
-                                          } else {
-                                            // Revert to the default color when not focused
-                                            setState(() {
-                                              isSeriesFocused = false;
-                                            });
-                                          }
-                                        },
-                                        child: Row(
-                                          children: [
-                                            Text(
-                                              homeGetxController
-                                                      .isLoadingSeriesStream
-                                                      .value
-                                                  ? 'جاري التحديث'
-                                                  : 'تحديث ',
-                                              style: AppStyles().font14(
-                                                color: isSeriesFocused
-                                                    ? AppColors.primryColor
-                                                    : AppColors.whiteColor,
-                                                fontWeight: FontWeight.w400,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 5),
-                                            homeGetxController
-                                                    .isLoadingSeriesStream.value
-                                                ? const Padding(
-                                                    padding:
-                                                        EdgeInsets.all(3.0),
-                                                    child: SizedBox(
-                                                      width: 20,
-                                                      height: 20,
-                                                      child:
-                                                          CircularProgressIndicator(
-                                                        strokeWidth: 2,
-                                                        valueColor:
-                                                            AlwaysStoppedAnimation<
-                                                                    Color>(
-                                                                AppColors
-                                                                    .whiteColor),
-                                                      ),
-                                                    ),
-                                                  )
-                                                : Icon(
-                                                    Icons.update,
-                                                    color: isSeriesFocused
-                                                        ? AppColors.primryColor
-                                                        : AppColors.whiteColor,
-                                                  ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                          const SizedBox(height: 6),
+                          Text(
+                            countText,
+                            style: AppStyles().font14(
+                              color: Colors.white.withValues(alpha: 0.9),
+                              fontWeight: FontWeight.w500,
                             ),
-                          )
+                          ),
                         ],
                       ),
                     ),
+                  ],
+                ),
+              ),
+              PositionedDirectional(
+                bottom: 12,
+                end: 16,
+                child: InkWell(
+                  onTap: onRefresh,
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: Colors.black26,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: Colors.white24),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          isLoading ? 'جاري التحديث' : 'تحديث',
+                          style: AppStyles().font12(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w400,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        isLoading
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.refresh,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                      ],
+                    ),
                   ),
-                );
-              }),
+                ),
+              ),
             ],
           ),
         ),
+      );
+    }
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        height: double.infinity,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+            colors: gradientColors,
+          ),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: const [
+            BoxShadow(
+              color: Colors.black26,
+              blurRadius: 8,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Stack(
+          children: [
+            Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, color: Colors.white, size: 80),
+                  const SizedBox(height: 14),
+                  Text(
+                    title,
+                    style: AppStyles().font20(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Align(
+              alignment: AlignmentDirectional.bottomStart,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                height: 52,
+                decoration: const BoxDecoration(
+                  color: Colors.black26,
+                  borderRadius: BorderRadius.only(
+                    bottomLeft: Radius.circular(16),
+                    bottomRight: Radius.circular(16),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        countText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppStyles().font14(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: onRefresh,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.white24),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              isLoading ? 'جاري التحديث' : 'تحديث',
+                              style: AppStyles().font12(color: Colors.white),
+                            ),
+                            const SizedBox(width: 4),
+                            isLoading
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(Icons.refresh,
+                                    size: 16, color: Colors.white),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
-      // body: selectedType == 0
-      //     ? const LiveScreen()
-      //     : selectedType == 1
-      //         ? const MovieScreen()
-      //         : const SeriesScreen()
     );
   }
 

@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:iptv/Screen/Widget/appBarrWidget.dart';
@@ -13,7 +12,6 @@ import 'package:iptv/model/stream_model.dart';
 import 'package:iptv/model/stream_series_model.dart';
 import 'package:iptv/utils/app_helper.dart';
 import 'package:iptv/utils/circal_animated.dart';
-import 'package:iptv/utils/friendly_routes.dart';
 import 'package:shimmer/shimmer.dart';
 
 class SeriesScreen extends StatefulWidget {
@@ -216,11 +214,6 @@ class _SeriesScreenState extends State<SeriesScreen> with ApiHelper, AppHelper {
                           onTap: () {
                             final stream =
                                 homeGetxController.seriesStreamsFilterd[index];
-                            if (kIsWeb && stream.streamId != null) {
-                              Get.toNamed(seriesRoute(stream),
-                                  arguments: stream);
-                              return;
-                            }
                             Get.to(
                               () => MovieDetailsScreen(
                                 streamModel: getStreamModel(stream),

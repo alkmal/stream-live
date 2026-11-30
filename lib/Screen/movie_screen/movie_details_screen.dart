@@ -123,11 +123,15 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen>
                         );
                         return;
                       }
-                      final url = contentPlaybackUrl(
-                        contentId: widget.streamModel.streamId,
-                        type: widget.isMovie ? 'movie' : 'series',
-                        extension: 'mp4',
-                      );
+                      final directSource =
+                          widget.streamModel.directSource?.trim() ?? '';
+                      final url = widget.isMovie && directSource.isNotEmpty
+                          ? directSource
+                          : contentPlaybackUrl(
+                              contentId: widget.streamModel.streamId,
+                              type: widget.isMovie ? 'movie' : 'series',
+                              extension: 'mp4',
+                            );
                       // await Get.to(() => PlayerScreen(
                       await Get.to(() =>
                           // Platform.isAndroid
@@ -221,11 +225,20 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen>
                                     return;
                                   }
 
-                                  final url = contentPlaybackUrl(
-                                    contentId: widget.streamModel.streamId,
-                                    type: widget.isMovie ? 'movie' : 'series',
-                                    extension: 'mp4',
-                                  );
+                                  final directSource =
+                                      widget.streamModel.directSource?.trim() ??
+                                          '';
+                                  final url =
+                                      widget.isMovie && directSource.isNotEmpty
+                                          ? directSource
+                                          : contentPlaybackUrl(
+                                              contentId:
+                                                  widget.streamModel.streamId,
+                                              type: widget.isMovie
+                                                  ? 'movie'
+                                                  : 'series',
+                                              extension: 'mp4',
+                                            );
 
                                   downloadGetxController!.addToDownloadQueue(
                                       url: url,
@@ -307,56 +320,87 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen>
               ],
             )
           : null,
-      body: SafeArea(
-        child: isWide
-            ? Row(
-                children: [
-                  SizedBox(
-                    width: size.width.clamp(280, 420).toDouble(),
-                    child: poster,
+      body: Stack(
+        children: [
+          SafeArea(
+            child: isWide
+                ? Row(
+                    children: [
+                      SizedBox(
+                        width: size.width.clamp(280, 420).toDouble(),
+                        child: poster,
+                      ),
+                      Expanded(child: details),
+                    ],
+                  )
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
+                    children: [
+                      AspectRatio(
+                        aspectRatio: 16 / 9,
+                        child: poster,
+                      ),
+                      const SizedBox(height: 12),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: size.height - 390,
+                        ),
+                        child: details,
+                      ),
+                    ],
                   ),
-                  Expanded(child: details),
-                ],
-              )
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
-                children: [
-                  AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: poster,
-                  ),
-                  const SizedBox(height: 12),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: size.height - 390,
-                    ),
-                    child: details,
-                  ),
-                ],
+          ),
+          PositionedDirectional(
+            top: 12,
+            start: 12,
+            child: SafeArea(
+              child: Material(
+                color: Colors.black.withValues(alpha: .68),
+                shape: const CircleBorder(),
+                child: IconButton(
+                  tooltip: 'رجوع',
+                  icon:
+                      const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                  onPressed: () {
+                    if (Navigator.of(context).canPop()) {
+                      Get.back();
+                    } else {
+                      Get.offAllNamed('/home');
+                    }
+                  },
+                ),
               ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
   // Get the last watched position (already exists, unchanged)
   Future<Map<String, int?>> _getLastWatchedPosition(String videoId) async {
-    final db = await DatabaseHelper.instance.database;
-    final result = await db.query(
-      'watch_progress',
-      where: 'content_id = ?',
-      whereArgs: [videoId],
-    );
-    if (result.isNotEmpty) {
-      return {
-        'watched_duration': result.first['watched_duration'] as int?,
-        'total_duration': result.first['total_duration'] as int?,
-      };
-    } else {
-      return {'watched_duration': null, 'total_duration': null};
-    }
+    // Skip DB on web to avoid crash
+    if (kIsWeb) return {'watched_duration': null, 'total_duration': null};
+    try {
+      final db = await DatabaseHelper.instance.database;
+      final result = await db.query(
+        'watch_progress',
+        where: 'content_id = ?',
+        whereArgs: [videoId],
+      );
+      if (result.isNotEmpty) {
+        return {
+          'watched_duration': result.first['watched_duration'] as int?,
+          'total_duration': result.first['total_duration'] as int?,
+        };
+      }
+    } catch (_) {}
+    return {'watched_duration': null, 'total_duration': null};
   }
 
   Widget buildWatchedProgressDivider(String videoId) {
+    // On web, skip progress bar entirely
+    if (kIsWeb) return const SizedBox();
     return FutureBuilder<Map<String, int?>>(
       future: _getLastWatchedPosition(videoId),
       builder: (context, snapshot) {

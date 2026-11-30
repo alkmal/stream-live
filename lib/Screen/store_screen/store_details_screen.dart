@@ -39,6 +39,15 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      appBar: AppBar(
+        title: const Text('تفاصيل المحتوى'),
+        centerTitle: true,
+        leading: IconButton(
+          tooltip: 'رجوع',
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () => Get.back(),
+        ),
+      ),
       body: Row(
         children: [
           Expanded(
@@ -254,8 +263,14 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen>
                                                                   .pi), // تدور لليمين
                                                           child: Icon(
                                                             Icons.play_arrow,
-                                                            color: selectedCourse == index
-                                                                ? const Color.fromARGB(255, 2, 1, 1)
+                                                            color: selectedCourse ==
+                                                                    index
+                                                                ? const Color
+                                                                    .fromARGB(
+                                                                    255,
+                                                                    2,
+                                                                    1,
+                                                                    1)
                                                                 : AppColors
                                                                     .blackColor
                                                                     .withValues(

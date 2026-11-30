@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:iptv/model/stream_model.dart';
 import 'package:iptv/shared_preferences/shared_pref_controller.dart';
 
@@ -31,7 +30,7 @@ String contentPlaybackUrl({
   final normalizedExtension = extension != null && extension.isNotEmpty
       ? '.$extension'
       : normalizedType == 'live'
-          ? (preferWebHls || kIsWeb ? '.m3u8' : '.ts')
+          ? (preferWebHls ? '.m3u8' : '.ts')
           : '.mp4';
 
   return '$base$normalizedType/${SharedPrefController().name}/${SharedPrefController().password}/$contentId$normalizedExtension';

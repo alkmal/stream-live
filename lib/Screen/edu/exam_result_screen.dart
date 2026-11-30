@@ -28,6 +28,15 @@ class ExamResultScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: const Color(0xFF0F1117),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF1A1D2E),
+        title: const Text('نتيجة الاختبار'),
+        leading: IconButton(
+          tooltip: 'رجوع',
+          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white),
+          onPressed: () => Get.back(),
+        ),
+      ),
       body: SafeArea(
         child: Column(
           children: [

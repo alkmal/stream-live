@@ -6,9 +6,12 @@ class CategoryModel {
   CategoryModel({this.categoryId, this.categoryName, this.parentId});
 
   CategoryModel.fromJson(Map<String, dynamic> json) {
-    categoryId = json['category_id'];
-    categoryName = json['category_name'];
-    parentId = json['parent_id'];
+    categoryId = json['category_id']?.toString();
+    categoryName = json['category_name']?.toString();
+    final rawParentId = json['parent_id'];
+    parentId = rawParentId is int
+        ? rawParentId
+        : int.tryParse(rawParentId?.toString() ?? '');
   }
 
   Map<String, dynamic> toJson() {

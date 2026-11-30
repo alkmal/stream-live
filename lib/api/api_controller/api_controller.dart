@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
@@ -336,6 +337,15 @@ class ApiController with ApiHelper, AppHelper {
       // الخطوة 1: حاول جلب البيانات من قاعدة البيانات
       List<StreamModel> localStreams = await dbHelper.getAllStreams();
 
+      // Keep the live table strictly live. Older web caches could contain VOD
+      // rows here, which made movies appear in the live screen.
+      if (localStreams.any(
+        (stream) => (stream.streamType ?? '').toLowerCase() != 'live',
+      )) {
+        await dbHelper.clearStreams();
+        localStreams = [];
+      }
+
       if (localStreams.isNotEmpty) {
         final freeStreams = localStreams
             .where((stream) => stream.categoryId == 'free_channels')
@@ -363,19 +373,26 @@ class ApiController with ApiHelper, AppHelper {
         // هنا نستخدم request لإرسال الطلب
         var request = http.Request('GET', url);
         var streamedResponse = await request.send();
+        if (streamedResponse.statusCode < 200 ||
+            streamedResponse.statusCode >= 300) {
+          debugPrint(
+            'Live streams request failed with HTTP ${streamedResponse.statusCode}',
+          );
+          return [];
+        }
 
         // إجمالي حجم البيانات (content-length)
         int totalBytes = streamedResponse.contentLength ?? 0;
 
         int receivedBytes = 0;
 
-        // نحتاج لتخزين البايتات المستلمة بشكل جزئي هنا
-        StringBuffer responseBody = StringBuffer();
+        // تخزين البايتات الخام لتجنب كسر UTF-8 متعدد البايتات
+        List<int> rawBytes = [];
 
         // متابعة تحميل البيانات من السيرفر
         await for (var chunk in streamedResponse.stream) {
           receivedBytes += chunk.length;
-          responseBody.write(utf8.decode(chunk));
+          rawBytes.addAll(chunk);
 
           // تحديث نسبة التقدم بناءً على البايتات المستلمة
           if (totalBytes != 0 && onProgress != null) {
@@ -386,8 +403,16 @@ class ApiController with ApiHelper, AppHelper {
         }
 
         // بعد اكتمال الاستلام نحول الـ response إلى JSON
-        var jsonResponse = jsonDecode(responseBody.toString()) as List;
-        var streams = jsonResponse.map((e) => StreamModel.fromJson(e)).toList();
+        final decodedResponse = jsonDecode(utf8.decode(rawBytes));
+        if (decodedResponse is! List) {
+          throw const FormatException(
+              'Live streams response is not a JSON list');
+        }
+        final streams = decodedResponse
+            .map((e) => StreamModel.fromJson(e))
+            .where(
+                (stream) => (stream.streamType ?? '').toLowerCase() == 'live')
+            .toList();
 
         // إعداد متغيرات نسبة التقدم لتخزين البيانات في قاعدة البيانات
         int totalItems = streams.length;
@@ -395,11 +420,13 @@ class ApiController with ApiHelper, AppHelper {
 
         // حساب نسبة التقدم أثناء تخزين البيانات في قاعدة البيانات
         // for (var stream in streams) {
-        await dbHelper.insertStream(streams);
+        await dbHelper.clearStreams();
+        if (streams.isNotEmpty) await dbHelper.insertStream(streams);
         processedItems++;
 
         // حساب نسبة التحميل بالنسبة للـ 50% الخاصة بقاعدة البيانات
-        double progress = 0.5 + (processedItems / totalItems) * 0.5;
+        double progress =
+            totalItems == 0 ? 1 : 0.5 + (processedItems / totalItems) * 0.5;
 
         // تحديث نسبة التحميل باستخدام الدالة المتاحة (إن وجدت)
         if (onProgress != null) {
@@ -409,7 +436,9 @@ class ApiController with ApiHelper, AppHelper {
 
         return streams;
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      debugPrint('getStreams failed: $e');
+      debugPrint(stackTrace.toString());
       return [];
     }
   }
@@ -447,6 +476,12 @@ class ApiController with ApiHelper, AppHelper {
 
       // الخطوة 1: حاول جلب البيانات من قاعدة البيانات
       List<StreamModel> localStreams = await dbHelper.getAllMovieStreams();
+      if (localStreams.any(
+        (stream) => (stream.streamType ?? '').toLowerCase() != 'movie',
+      )) {
+        await dbHelper.clearMovieStreams();
+        localStreams = [];
+      }
       if (localStreams.isNotEmpty) {
         // إذا كانت هناك بيانات محلية، استخدمها مباشرة
         return localStreams;
@@ -460,18 +495,25 @@ class ApiController with ApiHelper, AppHelper {
         // هنا نستخدم request لإرسال الطلب
         var request = http.Request('GET', url);
         var streamedResponse = await request.send();
+        if (streamedResponse.statusCode < 200 ||
+            streamedResponse.statusCode >= 300) {
+          debugPrint(
+            'Movie streams request failed with HTTP ${streamedResponse.statusCode}',
+          );
+          return [];
+        }
 
         // إجمالي حجم البيانات (content-length)
         int totalBytes = streamedResponse.contentLength ?? 0;
         int receivedBytes = 0;
 
-        // نحتاج لتخزين البايتات المستلمة بشكل جزئي هنا
-        StringBuffer responseBody = StringBuffer();
+        // تخزين البايتات الخام لتجنب كسر UTF-8 متعدد البايتات
+        List<int> rawBytes = [];
 
         // متابعة تحميل البيانات من السيرفر
         await for (var chunk in streamedResponse.stream) {
           receivedBytes += chunk.length;
-          responseBody.write(utf8.decode(chunk));
+          rawBytes.addAll(chunk);
 
           // تحديث نسبة التقدم بناءً على البايتات المستلمة
           if (totalBytes != 0 && onProgress != null) {
@@ -482,8 +524,16 @@ class ApiController with ApiHelper, AppHelper {
         }
 
         // بعد اكتمال الاستلام نحول الـ response إلى JSON
-        var jsonResponse = jsonDecode(responseBody.toString()) as List;
-        var streams = jsonResponse.map((e) => StreamModel.fromJson(e)).toList();
+        final decodedResponse = jsonDecode(utf8.decode(rawBytes));
+        if (decodedResponse is! List) {
+          throw const FormatException(
+              'Movie streams response is not a JSON list');
+        }
+        final streams = decodedResponse
+            .map((e) => StreamModel.fromJson(e))
+            .where(
+                (stream) => (stream.streamType ?? '').toLowerCase() == 'movie')
+            .toList();
 
         // إعداد متغيرات نسبة التقدم لتخزين البيانات في قاعدة البيانات
         int totalItems = streams.length;
@@ -492,11 +542,13 @@ class ApiController with ApiHelper, AppHelper {
         // حساب نسبة التقدم أثناء تخزين البيانات في قاعدة البيانات
         // for (var stream in streams) {
 
-        await dbHelper.insertMovieStream(streams);
+        await dbHelper.clearMovieStreams();
+        if (streams.isNotEmpty) await dbHelper.insertMovieStream(streams);
         processedItems++;
 
         // حساب نسبة التحميل بالنسبة للـ 50% الخاصة بقاعدة البيانات
-        double progress = 0.5 + (processedItems / totalItems) * 0.5;
+        double progress =
+            totalItems == 0 ? 1 : 0.5 + (processedItems / totalItems) * 0.5;
 
         // تحديث نسبة التحميل باستخدام الدالة المتاحة (إن وجدت)
         if (onProgress != null) {
@@ -520,7 +572,19 @@ class ApiController with ApiHelper, AppHelper {
           .replaceAll('get_live_categories', 'get_series_categories'));
 
       var response = await http.get(url, headers: header);
-      var jsonResponse = jsonDecode(response.body) as List;
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        debugPrint(
+          'Series categories request failed with HTTP ${response.statusCode}',
+        );
+        return [];
+      }
+      final decodedResponse = jsonDecode(response.body);
+      if (decodedResponse is! List) {
+        throw const FormatException(
+          'Series categories response is not a JSON list',
+        );
+      }
+      final jsonResponse = decodedResponse;
       var categories =
           jsonResponse.map((e) => CategoryModel.fromJson(e)).toList();
 
@@ -532,7 +596,9 @@ class ApiController with ApiHelper, AppHelper {
 
       // الخطوة 3: استرجع البيانات المخزنة من قاعدة البيانات
       return await dbHelper.getAllSeriesCategories();
-    } catch (e) {
+    } catch (e, stackTrace) {
+      debugPrint('getSeriesCategories failed: $e');
+      debugPrint(stackTrace.toString());
       return [];
     }
   }
@@ -547,16 +613,29 @@ class ApiController with ApiHelper, AppHelper {
       List<StreamSeriesModel> localStreams =
           await dbHelper.getAllSeriesStreams();
 
-      final localHasDetails =
-          localStreams.any((item) => (item.plot ?? '').trim().isNotEmpty);
+      final localIds =
+          localStreams.map((item) => item.streamId?.toString() ?? '').toSet();
+      final localIsValid = localStreams.isNotEmpty &&
+          localStreams.every((item) =>
+              (item.name ?? '').trim().isNotEmpty &&
+              (item.categoryId ?? '').trim().isNotEmpty &&
+              int.tryParse(item.streamId?.toString() ?? '') != null) &&
+          localIds.length == localStreams.length;
 
-      if (localStreams.isNotEmpty && localHasDetails) {
+      if (localIsValid) {
         // إذا كانت هناك بيانات محلية، استخدمها مباشرة
         return localStreams;
       } else {
-        if (localStreams.isNotEmpty && !localHasDetails) {
+        if (localStreams.isNotEmpty) {
           await dbHelper.clearSeriesStreams();
         }
+        // Refresh parent rows before saving a fresh series list. This also
+        // covers deep links and category changes since the previous cache.
+        final apiCategories = await getSeriesCategories();
+        final validCategoryIds = apiCategories
+            .map((category) => category.categoryId)
+            .whereType<String>()
+            .toSet();
         // الخطوة 2: جلب البيانات من API وتخزينها في قاعدة البيانات
         Uri url = Uri.parse(ApiSettings.streamsUrl
             .replaceAll('ThePassword', SharedPrefController().password)
@@ -568,15 +647,21 @@ class ApiController with ApiHelper, AppHelper {
 
         // إجمالي حجم البيانات (غير متاح دائمًا، لذا نتحقق منه)
         int totalBytes = streamedResponse.contentLength ?? 0;
-        int receivedBytes = 0;
+        if (streamedResponse.statusCode < 200 ||
+            streamedResponse.statusCode >= 300) {
+          debugPrint(
+            'Series streams request failed with HTTP ${streamedResponse.statusCode}',
+          );
+          return [];
+        }
 
-        // نحتاج لتخزين البايتات المستلمة بشكل جزئي هنا
-        StringBuffer responseBody = StringBuffer();
+        int receivedBytes = 0;
+        final responseBytes = BytesBuilder(copy: false);
 
         // متابعة تحميل البيانات من السيرفر
         await for (var chunk in streamedResponse.stream) {
           receivedBytes += chunk.length;
-          responseBody.write(utf8.decode(chunk));
+          responseBytes.add(chunk);
 
           // تحديث نسبة التقدم بناءً على البايتات المستلمة
           if (totalBytes != 0 && onProgress != null) {
@@ -587,31 +672,55 @@ class ApiController with ApiHelper, AppHelper {
         }
 
         // بعد اكتمال الاستلام نحول الـ response إلى JSON
-        var jsonResponse = jsonDecode(responseBody.toString()) as List;
-        var streams =
-            jsonResponse.map((e) => StreamSeriesModel.fromJson(e)).toList();
+        final responseBody = utf8.decode(responseBytes.takeBytes());
+        final decodedResponse = jsonDecode(responseBody);
+        if (decodedResponse is! List) {
+          throw const FormatException(
+            'Series streams response is not a JSON list',
+          );
+        }
+        final jsonResponse = decodedResponse;
+        final streamsById = <String, StreamSeriesModel>{};
+        var hasUnclassifiedSeries = false;
+        for (final item in jsonResponse) {
+          final stream = StreamSeriesModel.fromJson(item);
+          final id = stream.streamId?.toString() ?? '';
+          final categoryId = stream.categoryId ?? '';
+          if (id.isNotEmpty &&
+              int.tryParse(id) != null &&
+              (stream.name ?? '').trim().isNotEmpty &&
+              categoryId.trim().isNotEmpty) {
+            if (validCategoryIds.isNotEmpty &&
+                !validCategoryIds.contains(categoryId)) {
+              stream.categoryId = 'unclassified_series';
+              hasUnclassifiedSeries = true;
+            }
+            streamsById.putIfAbsent(id, () => stream);
+          }
+        }
+        final streams = streamsById.values.toList();
+
+        if (hasUnclassifiedSeries) {
+          await dbHelper.insertSeriesCategory(
+            CategoryModel(
+              categoryId: 'unclassified_series',
+              categoryName: 'غير مصنف',
+            ),
+          );
+        }
 
         // إعداد متغيرات نسبة التقدم لتخزين البيانات في قاعدة البيانات
-        int totalItems = streams.length;
-        int processedItems = 0;
-
         // الخطوة 3: تخزين البيانات في قاعدة البيانات مع تحديث نسبة التحميل
-        // for (var stream in streams) {
         await dbHelper.insertSeriesStream(streams);
-        processedItems++;
-
-        // حساب نسبة التحميل بالنسبة للـ 50% الخاصة بقاعدة البيانات
-        double progress = 0.5 + (processedItems / totalItems) * 0.5;
-
-        // تحديث نسبة التحميل باستخدام الدالة المتاحة (إن وجدت)
         if (onProgress != null) {
-          onProgress(progress);
+          onProgress(1);
         }
-        // }
 
         return streams;
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      debugPrint('getSeriesStreams failed: $e');
+      debugPrint(stackTrace.toString());
       return [];
     }
   }

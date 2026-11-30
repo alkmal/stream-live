@@ -25,17 +25,29 @@ class EduLesson {
     this.isWatched = false,
   });
 
-  bool get isYoutube => lessonLinkType == 'YT';
+  bool get isYoutube => lessonLinkType == 'YT' || youtubeId != null;
   bool get isVideo => lessonLinkType == 'VI' || videoFile != null;
 
   String? get youtubeId {
-    if (!isYoutube || lessonLink == null) return null;
-    final uri = Uri.tryParse(lessonLink!);
+    final link = lessonLink?.trim();
+    if (link == null || link.isEmpty) return null;
+    final uri = Uri.tryParse(link);
     if (uri == null) return null;
+    final host = uri.host.toLowerCase();
+    final isYoutubeHost = host == 'youtube.com' ||
+        host.endsWith('.youtube.com') ||
+        host == 'youtu.be' ||
+        host.endsWith('.youtube-nocookie.com');
+    if (!isYoutubeHost) return null;
     if (uri.queryParameters.containsKey('v')) return uri.queryParameters['v'];
-    // handle youtu.be/ID
-    if (uri.host == 'youtu.be') {
+    if (host == 'youtu.be') {
       return uri.pathSegments.isNotEmpty ? uri.pathSegments.first : null;
+    }
+    for (final marker in ['embed', 'shorts', 'live']) {
+      final markerIndex = uri.pathSegments.indexOf(marker);
+      if (markerIndex >= 0 && markerIndex + 1 < uri.pathSegments.length) {
+        return uri.pathSegments[markerIndex + 1];
+      }
     }
     return null;
   }

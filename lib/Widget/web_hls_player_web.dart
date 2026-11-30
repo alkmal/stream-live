@@ -9,11 +9,13 @@ import 'package:flutter/material.dart';
 class WebHlsPlayer extends StatefulWidget {
   final String url;
   final String title;
+  final bool? isLive;
 
   const WebHlsPlayer({
     super.key,
     required this.url,
     required this.title,
+    this.isLive,
   });
 
   @override
@@ -24,11 +26,19 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
   late final String _viewType;
   late final String _elementId;
 
+  bool get _isLiveMedia {
+    if (widget.isLive != null) return widget.isLive!;
+    final path = Uri.tryParse(widget.url)?.path.toLowerCase() ??
+        widget.url.toLowerCase().split('?').first;
+    return path.endsWith('.ts') || path.endsWith('.m3u8');
+  }
+
   @override
   void initState() {
     super.initState();
     _elementId = 'streamlive-video-${DateTime.now().microsecondsSinceEpoch}';
     _viewType = 'streamlive-hls-view-$_elementId';
+
     ui_web.platformViewRegistry.registerViewFactory(_viewType, (int viewId) {
       final wrapper = html.DivElement()
         ..style.width = '100%'
@@ -39,14 +49,96 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
 
       final video = html.VideoElement()
         ..id = _elementId
-        ..controls = true
-        ..autoplay = true
+        ..controls = !_isLiveMedia
+        ..autoplay = _isLiveMedia
+        ..muted = _isLiveMedia
         ..style.width = '100%'
         ..style.height = '100%'
+        ..style.objectFit = 'contain'
         ..style.backgroundColor = '#000';
       video.setAttribute('playsinline', 'true');
       video.setAttribute('webkit-playsinline', 'true');
       wrapper.children.add(video);
+
+      if (_isLiveMedia) {
+        final liveBadge = html.DivElement()
+          ..text = '● مباشر'
+          ..style.position = 'absolute'
+          ..style.left = '12px'
+          ..style.bottom = '12px'
+          ..style.padding = '6px 11px'
+          ..style.borderRadius = '999px'
+          ..style.backgroundColor = 'rgba(194, 35, 35, .94)'
+          ..style.color = '#fff'
+          ..style.fontFamily = 'Almarai, Arial, sans-serif'
+          ..style.fontSize = '13px'
+          ..style.fontWeight = '700'
+          ..style.zIndex = '5'
+          ..style.pointerEvents = 'none';
+        wrapper.children.add(liveBadge);
+      }
+
+      final playerActions = html.DivElement()
+        ..style.position = 'absolute'
+        ..style.left = _isLiveMedia ? 'auto' : '12px'
+        ..style.right = _isLiveMedia ? '12px' : 'auto'
+        ..style.top = _isLiveMedia ? 'auto' : '72px'
+        ..style.bottom = _isLiveMedia ? '12px' : 'auto'
+        ..style.display = 'flex'
+        ..style.gap = '8px'
+        ..style.zIndex = '6';
+      final soundButton = html.ButtonElement()
+        ..text = _isLiveMedia ? '🔇' : '🔊'
+        ..title = _isLiveMedia ? 'إلغاء كتم الصوت' : 'كتم الصوت'
+        ..setAttribute(
+            'aria-label', _isLiveMedia ? 'إلغاء كتم الصوت' : 'كتم الصوت')
+        ..style.border = '1px solid rgba(255,255,255,.22)'
+        ..style.borderRadius = '50%'
+        ..style.width = '42px'
+        ..style.height = '42px'
+        ..style.padding = '0'
+        ..style.backgroundColor = 'rgba(12, 16, 24, .78)'
+        ..style.color = '#fff'
+        ..style.fontSize = '17px'
+        ..style.cursor = 'pointer';
+      soundButton.onClick.listen((event) {
+        event.stopPropagation();
+        video.muted = !video.muted;
+        soundButton.text = video.muted ? '🔇' : '🔊';
+        soundButton.title = video.muted ? 'إلغاء كتم الصوت' : 'كتم الصوت';
+        soundButton.setAttribute(
+          'aria-label',
+          video.muted ? 'إلغاء كتم الصوت' : 'كتم الصوت',
+        );
+        if (!video.muted) {
+          video.play().catchError((_) {});
+        }
+      });
+      final fullscreenButton = html.ButtonElement()
+        ..text = '⛶'
+        ..title = 'ملء الشاشة'
+        ..setAttribute('aria-label', 'ملء الشاشة')
+        ..style.border = '1px solid rgba(255,255,255,.22)'
+        ..style.borderRadius = '50%'
+        ..style.width = '42px'
+        ..style.height = '42px'
+        ..style.padding = '0'
+        ..style.backgroundColor = 'rgba(12, 16, 24, .78)'
+        ..style.color = '#fff'
+        ..style.fontSize = '22px'
+        ..style.cursor = 'pointer';
+      fullscreenButton.onClick.listen((event) {
+        event.stopPropagation();
+        if (html.document.fullscreenElement != null) {
+          html.document.exitFullscreen();
+        } else {
+          // Fullscreen the document so Flutter overlays (back/title/episodes)
+          // remain visible above the video.
+          html.document.documentElement?.requestFullscreen();
+        }
+      });
+      playerActions.children.addAll([soundButton, fullscreenButton]);
+      wrapper.children.add(playerActions);
 
       final message = html.DivElement()
         ..id = '$_elementId-message'
@@ -61,11 +153,12 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
         ..style.textAlign = 'center'
         ..style.direction = 'rtl'
         ..style.padding = '24px'
-        ..style.background = 'rgba(0, 0, 0, 0.72)'
+        ..style.background = 'rgba(0, 0, 0, 0.75)'
         ..style.color = '#fff'
         ..style.fontFamily = 'Almarai, Arial, sans-serif'
         ..style.fontSize = '16px'
-        ..style.lineHeight = '1.8';
+        ..style.lineHeight = '1.8'
+        ..style.zIndex = '10';
       wrapper.children.add(message);
 
       _attachPlayer(video);
@@ -76,15 +169,39 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
   void _attachPlayer(html.VideoElement video) {
     final urlJson = jsonEncode(widget.url);
     final elementIdJson = jsonEncode(_elementId);
+    final isLiveJson = jsonEncode(_isLiveMedia);
 
     void runAttachScript() {
       final script = html.ScriptElement()
         ..type = 'text/javascript'
         ..text = '''
 (function() {
+  var targetId = $elementIdJson;
   var source = $urlJson;
-  var messageId = $elementIdJson + '-message';
+  var isLiveContent = $isLiveJson;
+  var messageId = targetId + '-message';
   var waitingTimer = null;
+  var recoveryTimer = null;
+  var recoveryAttempts = 0;
+
+  // إيقاف أي مشغل فيديو آخر فوراً لمنع التداخل الصوتي تماماً
+  try {
+    document.querySelectorAll('video').forEach(function(v) {
+      if (v.id !== targetId) {
+        if (v._mpegtsPlayer) {
+          try { v._mpegtsPlayer.destroy(); } catch(e){}
+          v._mpegtsPlayer = null;
+        }
+        if (v._streamliveHls) {
+          try { v._streamliveHls.destroy(); } catch(e){}
+          v._streamliveHls = null;
+        }
+        v.pause();
+        v.removeAttribute('src');
+        try { v.load(); } catch(e){}
+      }
+    });
+  } catch(e){}
 
   function setMessage(text, canRetry) {
     var box = document.getElementById(messageId);
@@ -98,11 +215,15 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
     box.innerHTML =
       '<div>' +
       '<div style="font-weight:700;font-size:18px;margin-bottom:8px;">' + text + '</div>' +
-      '<div style="opacity:.82;margin-bottom:14px;">تأكد من الاشتراك أو جرّب قناة أخرى. إذا استمر الخلل تواصل مع الدعم.</div>' +
-      (canRetry ? '<button id="' + messageId + '-retry" style="border:0;border-radius:8px;padding:10px 18px;background:#2fa9dc;color:white;cursor:pointer;font-family:inherit;">إعادة المحاولة</button>' : '') +
+      '<div style="opacity:.82;margin-bottom:14px;">تأكد من استقرار الاتصال أو اختر قناة أخرى.</div>' +
+      (canRetry ? '<button id="' + messageId + '-retry" style="border:0;border-radius:8px;padding:10px 18px;background:#2fa9dc;color:white;cursor:pointer;font-family:inherit;font-size:14px;">إعادة المحاولة</button>' : '') +
       '</div>';
     var retry = document.getElementById(messageId + '-retry');
-    if (retry) retry.onclick = function() { attach(0); };
+    if (retry) retry.onclick = function() {
+      recoveryAttempts = 0;
+      clearRecoveryTimer();
+      attach(0);
+    };
   }
 
   function clearWaitingTimer() {
@@ -112,88 +233,231 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
     }
   }
 
+  function clearRecoveryTimer() {
+    if (recoveryTimer) {
+      window.clearTimeout(recoveryTimer);
+      recoveryTimer = null;
+    }
+  }
+
+  function scheduleRecovery(video, activePlayer, reason) {
+    if (recoveryTimer) return;
+    if (recoveryAttempts >= 5) {
+      setMessage('تعذر تحميل البث المباشر حالياً', true);
+      return;
+    }
+
+    recoveryAttempts++;
+    var delay = Math.min(1000 * Math.pow(2, recoveryAttempts - 1), 12000);
+    console.warn('Recovering live stream:', reason, 'attempt', recoveryAttempts);
+    setMessage('انقطع الاتصال، جارٍ إعادة الاتصال بالبث المباشر…', false);
+    recoveryTimer = window.setTimeout(function() {
+      recoveryTimer = null;
+      if (!video || !video.isConnected) return;
+      if (activePlayer && activePlayer === video._streamliveHls) {
+        try {
+          if (reason === 'media' && activePlayer.recoverMediaError) {
+            activePlayer.recoverMediaError();
+          } else if (activePlayer.startLoad) {
+            activePlayer.startLoad(-1);
+          } else {
+            attach(0);
+          }
+        } catch(e) {
+          attach(0);
+        }
+      } else {
+        attach(0);
+      }
+    }, delay);
+  }
+
   function armWaitingTimer(video) {
     clearWaitingTimer();
     waitingTimer = window.setTimeout(function() {
       if (!video || video.readyState < 2) {
-        setMessage('تعذر تحميل القناة حالياً', true);
+        scheduleRecovery(video, video._streamliveHls || video._mpegtsPlayer, 'stall');
       }
-    }, 15000);
+    }, 12000);
+  }
+
+  function cleanupOldInstances(video) {
+    clearWaitingTimer();
+    clearRecoveryTimer();
+    if (video._mpegtsPlayer) {
+      try {
+        video._mpegtsPlayer.pause();
+        video._mpegtsPlayer.unload();
+        video._mpegtsPlayer.detachMediaElement();
+        video._mpegtsPlayer.destroy();
+      } catch(e){}
+      video._mpegtsPlayer = null;
+    }
+    if (video._streamliveHls) {
+      try {
+        video._streamliveHls.stopLoad();
+        video._streamliveHls.detachMedia();
+        video._streamliveHls.destroy();
+      } catch(e){}
+      video._streamliveHls = null;
+    }
+    video.pause();
+    video.removeAttribute('src');
+    try { video.load(); } catch(e){}
   }
 
   function attach(attempt) {
-  var video = document.getElementById($elementIdJson);
-  if (!video) {
-    if (attempt < 80) {
-      window.setTimeout(function() { attach(attempt + 1); }, 100);
-    }
-    return;
-  }
-  if (!source) return;
-  setMessage('', false);
-  clearWaitingTimer();
-  video.pause();
-  video.removeAttribute('src');
-  video.load();
-  video.onerror = function() {
-    setMessage('تعذر تشغيل القناة حالياً', true);
-  };
-  video.onstalled = function() {
-    armWaitingTimer(video);
-  };
-  video.onwaiting = function() {
-    armWaitingTimer(video);
-  };
-  video.oncanplay = function() {
-    clearWaitingTimer();
-    setMessage('', false);
-  };
-  video.onplaying = function() {
-    clearWaitingTimer();
-    setMessage('', false);
-  };
-  if (source.indexOf('.m3u8') === -1) {
-    video.src = source;
-    armWaitingTimer(video);
-    video.play().catch(function(){});
-    return;
-  }
-  if (window.Hls && window.Hls.isSupported()) {
-    if (video._streamliveHls) {
-      video._streamliveHls.destroy();
-    }
-    var hls = new window.Hls({
-      enableWorker: true,
-      lowLatencyMode: true,
-      backBufferLength: 90
-    });
-    video._streamliveHls = hls;
-    hls.loadSource(source);
-    hls.attachMedia(video);
-    hls.on(window.Hls.Events.MANIFEST_PARSED, function() {
-      armWaitingTimer(video);
-      video.play().catch(function(){});
-    });
-    hls.on(window.Hls.Events.ERROR, function(event, data) {
-      if (!data) return;
-      if (data.details === 'fragLoadError' ||
-          data.details === 'fragLoadTimeOut' ||
-          data.details === 'manifestLoadError' ||
-          data.details === 'manifestLoadTimeOut' ||
-          data.fatal) {
-        setMessage('تعذر تحميل بث القناة حالياً', true);
+    var video = document.getElementById(targetId);
+    if (!video) {
+      if (attempt < 80) {
+        window.setTimeout(function() { attach(attempt + 1); }, 100);
       }
-    });
-  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      return;
+    }
+    var isTs = source.indexOf('.ts') !== -1;
+    var isHls = source.indexOf('.m3u8') !== -1;
+
+    if (isTs && !window.mpegts && attempt < 50) {
+      window.setTimeout(function() { attach(attempt + 1); }, 100);
+      return;
+    }
+    if (isHls && !window.Hls && attempt < 50) {
+      window.setTimeout(function() { attach(attempt + 1); }, 100);
+      return;
+    }
+
+    setMessage('', false);
+    cleanupOldInstances(video);
+
+    video.onerror = function() {
+      console.warn('Video error occurred for:', source);
+      scheduleRecovery(video, video._streamliveHls || video._mpegtsPlayer, 'video');
+    };
+    video.onstalled = function() {
+      armWaitingTimer(video);
+    };
+    video.onwaiting = function() {
+      armWaitingTimer(video);
+    };
+    video.oncanplay = function() {
+      clearWaitingTimer();
+      setMessage('', false);
+    };
+    video.onplaying = function() {
+      clearWaitingTimer();
+      clearRecoveryTimer();
+      recoveryAttempts = 0;
+      setMessage('', false);
+    };
+
+    var isTs = source.indexOf('.ts') !== -1;
+    var isHls = source.indexOf('.m3u8') !== -1;
+
+    // 1. بث مباشر بصيغة TS باستخدام mpegts.js (أسرع وأدق استجابة دون تقطيع)
+    if (isTs && window.mpegts && window.mpegts.isSupported()) {
+      try {
+        var player = window.mpegts.createPlayer({
+          type: 'mse',
+          isLive: true,
+          url: source
+        }, {
+          enableWorker: true,
+          lazyLoad: false,
+          // Keep a small network jitter buffer. Aggressive latency chasing
+          // combined with no stash buffer caused visible jumps and torn frames.
+          liveBufferLatencyChasing: false,
+          enableStashBuffer: true,
+          stashInitialSize: 384 * 1024,
+          autoCleanupSourceBuffer: true
+        });
+        video._mpegtsPlayer = player;
+        player.attachMediaElement(video);
+        player.load();
+        if (!isLiveContent) {
+          video.controls = true;
+          video.muted = false;
+          player.on(window.mpegts.Events.ERROR, function(type, detail, info) {
+            console.warn('mpegts error:', type, detail, info);
+            scheduleRecovery(video, player, 'mpegts');
+          });
+          return;
+        }
+        var playPromise = player.play();
+        if (playPromise && playPromise.catch) {
+          playPromise.catch(function(err) {
+            console.log('Autoplay muted fallback due to:', err);
+            video.muted = true;
+            player.play().catch(function(){});
+          });
+        }
+        player.on(window.mpegts.Events.ERROR, function(type, detail, info) {
+          console.warn('mpegts error:', type, detail, info);
+          scheduleRecovery(video, player, 'mpegts');
+        });
+        armWaitingTimer(video);
+        return;
+      } catch(e) {
+        console.error('Error starting mpegts:', e);
+      }
+    }
+
+    // 2. إذا كانت الصيغة HLS (.m3u8)
+    if (isHls && window.Hls && window.Hls.isSupported()) {
+      try {
+        var hls = new window.Hls({
+          enableWorker: true,
+          lowLatencyMode: true,
+          backBufferLength: 60
+        });
+        video._streamliveHls = hls;
+        hls.loadSource(source);
+        hls.attachMedia(video);
+        hls.on(window.Hls.Events.MANIFEST_PARSED, function() {
+          if (!isLiveContent) {
+            video.controls = true;
+            video.muted = false;
+            return;
+          }
+          armWaitingTimer(video);
+          video.play().catch(function(){
+            video.muted = true;
+            video.play().catch(function(){});
+          });
+        });
+        hls.on(window.Hls.Events.ERROR, function(event, data) {
+          if (!data) return;
+          if (data.fatal) {
+            console.warn('Hls fatal error:', data.details);
+            var mediaErrorType = window.Hls.ErrorTypes && window.Hls.ErrorTypes.MEDIA_ERROR;
+            var reason = data.type === mediaErrorType ? 'media' : 'network';
+            scheduleRecovery(video, hls, reason);
+          }
+        });
+        return;
+      } catch(e) {
+        console.error('Error starting HLS:', e);
+      }
+    }
+
+    // 3. Safari can play HLS natively. Keep live streams auto-playing; for
+    // MP4/VOD let the browser's native controls start and control playback.
     video.src = source;
+    if (!isTs && !isHls) {
+      video.controls = true;
+      video.muted = false;
+      clearWaitingTimer();
+      return;
+    }
     armWaitingTimer(video);
-    video.play().catch(function(){});
-  } else {
-    video.src = source;
-    armWaitingTimer(video);
-    video.play().catch(function(){});
+    var p = video.play();
+    if (p && p.catch) {
+      p.catch(function() {
+        video.muted = true;
+        video.play().catch(function(){});
+      });
+    }
   }
-  }
+
   attach(0);
 })();
 ''';
@@ -201,19 +465,45 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
       script.remove();
     }
 
-    final existing = html.document.querySelector('script[data-hls-js="true"]');
-    if (existing != null) {
-      existing.onLoad.first.then((_) => runAttachScript());
-      Future<void>.delayed(const Duration(milliseconds: 400), runAttachScript);
-      return;
-    }
+    runAttachScript();
+  }
 
-    final loader = html.ScriptElement()
-      ..src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js'
-      ..async = true;
-    loader.setAttribute('data-hls-js', 'true');
-    loader.onLoad.first.then((_) => runAttachScript());
-    html.document.head?.append(loader);
+  void _cleanup() {
+    final video = html.document.getElementById(_elementId);
+    if (video != null) {
+      try {
+        final js = '''
+(function() {
+  var v = document.getElementById(${jsonEncode(_elementId)});
+  if (v) {
+    if (v._mpegtsPlayer) {
+      try {
+        v._mpegtsPlayer.pause();
+        v._mpegtsPlayer.unload();
+        v._mpegtsPlayer.detachMediaElement();
+        v._mpegtsPlayer.destroy();
+      } catch(e){}
+      v._mpegtsPlayer = null;
+    }
+    if (v._streamliveHls) {
+      try {
+        v._streamliveHls.stopLoad();
+        v._streamliveHls.detachMedia();
+        v._streamliveHls.destroy();
+      } catch(e){}
+      v._streamliveHls = null;
+    }
+    v.pause();
+    v.removeAttribute('src');
+    try { v.load(); } catch(e){}
+  }
+})();
+''';
+        final script = html.ScriptElement()..text = js;
+        html.document.body?.append(script);
+        script.remove();
+      } catch (_) {}
+    }
   }
 
   @override
@@ -225,6 +515,12 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
         _attachPlayer(video);
       }
     }
+  }
+
+  @override
+  void dispose() {
+    _cleanup();
+    super.dispose();
   }
 
   @override

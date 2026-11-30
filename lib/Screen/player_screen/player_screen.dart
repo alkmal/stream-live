@@ -35,6 +35,7 @@ class PlayerScreen extends StatefulWidget {
 
 class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
   String title = '';
+  late String _webVideoUrl;
   BetterPlayerController? _controller;
   bool _showEpisodes = false;
   late BetterPlayerDataSource dataSource;
@@ -54,6 +55,7 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
     super.initState();
     // fluWakeLock.enable();
     title = widget.title;
+    _webVideoUrl = widget.videoUrl;
     if (kIsWeb) {
       return;
     }
@@ -83,6 +85,7 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
         ),
       ),
     );
+    _controller?.setVolume(1.0);
     _controller?.addEventsListener((event) async {
       await enableWakeLock();
       if (event.betterPlayerEventType == BetterPlayerEventType.exception) {
@@ -104,6 +107,7 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
     int? lastPosition = await getLastWatchedPosition(videoId);
 
     await _controller?.setupDataSource(dataSource);
+    await _controller?.setVolume(1.0);
 
     if (lastPosition != null && lastPosition > 5) {
       // تأخير بسيط للتأكد من جاهزية الفيديو
@@ -132,7 +136,14 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
   }
 
   void _playEpisode(String url, String newTitle) async {
-    if (kIsWeb) return;
+    if (kIsWeb) {
+      setState(() {
+        title = newTitle;
+        _webVideoUrl = url;
+        _showEpisodes = false;
+      });
+      return;
+    }
     setState(() {
       title = newTitle;
     });
@@ -148,6 +159,41 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
     await _controller?.setupDataSource(dataSource);
     await _controller?.setVolume(1.0);
     await _controller?.play();
+  }
+
+  String _episodeUrl(Counts episode) {
+    final directSource = episode.directSource?.toString().trim() ?? '';
+    if (directSource.isNotEmpty) {
+      final sourceUri = Uri.tryParse(directSource);
+      if (sourceUri != null && sourceUri.hasScheme) return directSource;
+      final playerUri = Uri.tryParse(widget.videoUrl);
+      if (playerUri != null && playerUri.hasScheme) {
+        if (directSource.startsWith('//')) {
+          return '${playerUri.scheme}:$directSource';
+        }
+        return playerUri.resolveUri(sourceUri ?? Uri()).toString();
+      }
+      return directSource;
+    }
+
+    final id = episode.id?.toString().trim() ?? '';
+    if (id.isEmpty) return widget.videoUrl;
+    final rawExtension = episode.containerExtension?.toString().trim() ?? '';
+    final extension =
+        rawExtension.isEmpty ? 'mp4' : rawExtension.replaceFirst('.', '');
+
+    final uri = Uri.tryParse(widget.videoUrl);
+    if (uri != null && uri.hasScheme && uri.host.isNotEmpty) {
+      final pathSegments = [...uri.pathSegments];
+      if (pathSegments.isNotEmpty) {
+        pathSegments[pathSegments.length - 1] = '$id.$extension';
+        return uri.replace(pathSegments: pathSegments).toString();
+      }
+    }
+    return widget.videoUrl.replaceAll(
+      widget.videoUrl.split('?').first.split('/').last,
+      '$id.$extension',
+    );
   }
 
   @override
@@ -168,14 +214,21 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
   @override
   Widget build(BuildContext context) {
     if (kIsWeb) {
+      final screenSize = MediaQuery.of(context).size;
+      final panelWidth = screenSize.width < 620
+          ? screenSize.width - 24
+          : (screenSize.width * .30).clamp(280.0, 380.0).toDouble();
+      final hasEpisodes = widget.episodes?.isNotEmpty ?? false;
       return Scaffold(
         backgroundColor: AppColors.blackColor,
         body: Stack(
           children: [
             Positioned.fill(
               child: WebHlsPlayer(
-                url: widget.videoUrl,
+                key: ValueKey(_webVideoUrl),
+                url: _webVideoUrl,
                 title: title,
+                isLive: false,
               ),
             ),
             PositionedDirectional(
@@ -218,6 +271,152 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
                 ),
               ),
             ),
+            if (hasEpisodes)
+              Positioned(
+                right: 20,
+                bottom: 20,
+                child: Material(
+                  color: const Color(0xCC10141C),
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: _toggleEpisodes,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _showEpisodes
+                                ? Icons.close_rounded
+                                : Icons.video_library_outlined,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            _showEpisodes
+                                ? 'إغلاق الحلقات'
+                                : 'الحلقات (${widget.episodes!.length})',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (_showEpisodes && hasEpisodes)
+              Positioned(
+                top: 76,
+                right: 16,
+                bottom: 76,
+                width: panelWidth,
+                child: Material(
+                  color: const Color(0xF2121720),
+                  elevation: 18,
+                  borderRadius: BorderRadius.circular(18),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                            18, 14, 10, 12),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.video_library_outlined,
+                                color: AppColors.subPrimryColor),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Text(
+                                'حلقات المسلسل',
+                                style: AppStyles().font18(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'إغلاق القائمة',
+                              onPressed: _toggleEpisodes,
+                              icon: const Icon(Icons.close_rounded,
+                                  color: Colors.white70),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Divider(height: 1, color: Colors.white24),
+                      Expanded(
+                        child: ListView.separated(
+                          padding: const EdgeInsets.all(10),
+                          itemCount: widget.episodes!.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 6),
+                          itemBuilder: (context, index) {
+                            final episode = widget.episodes![index];
+                            final episodeTitle = episode.title
+                                        ?.toString()
+                                        .trim()
+                                        .isNotEmpty ==
+                                    true
+                                ? episode.title.toString()
+                                : 'الحلقة ${episode.episodeNum ?? index + 1}';
+                            final isCurrent = title == episodeTitle;
+                            return Material(
+                              color: isCurrent
+                                  ? AppColors.primryColor.withValues(alpha: .28)
+                                  : Colors.white.withValues(alpha: .06),
+                              borderRadius: BorderRadius.circular(12),
+                              child: ListTile(
+                                dense: true,
+                                contentPadding:
+                                    const EdgeInsetsDirectional.fromSTEB(
+                                        10, 2, 14, 2),
+                                leading: CircleAvatar(
+                                  radius: 18,
+                                  backgroundColor: isCurrent
+                                      ? AppColors.primryColor
+                                      : Colors.white12,
+                                  child: Icon(
+                                    isCurrent
+                                        ? Icons.equalizer_rounded
+                                        : Icons.play_arrow_rounded,
+                                    color: Colors.white,
+                                    size: 20,
+                                  ),
+                                ),
+                                title: Text(
+                                  episodeTitle,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 14,
+                                    fontWeight: isCurrent
+                                        ? FontWeight.bold
+                                        : FontWeight.w500,
+                                  ),
+                                ),
+                                onTap: () => _playEpisode(
+                                  _episodeUrl(episode),
+                                  episodeTitle,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
           ],
         ),
       );
@@ -350,11 +549,8 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
                                   ),
                                 ),
                                 onTap: () {
-                                  String url = widget.videoUrl.replaceAll(
-                                    widget.videoUrl.split('/').last,
-                                    '${ep.id}.${ep.containerExtension}',
-                                  );
-                                  _playEpisode(url, ep.title);
+                                  _playEpisode(_episodeUrl(ep),
+                                      ep.title?.toString() ?? '');
                                 },
                               ),
                             );

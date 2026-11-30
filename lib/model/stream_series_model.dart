@@ -61,7 +61,9 @@ class StreamSeriesModel {
     streamIcon = json['cover'];
     epgChannelId = json['epg_channel_id'];
     added = json['added'];
-    categoryId = json['category_id'];
+    // The API may serialize category ids as numbers while category records
+    // serialize them as strings. Normalize both forms before filtering.
+    categoryId = json['category_id']?.toString();
     plot = json['plot']?.toString();
     cast = json['cast']?.toString();
     director = json['director']?.toString();

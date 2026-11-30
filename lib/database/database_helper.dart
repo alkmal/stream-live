@@ -47,12 +47,12 @@ class DatabaseHelper {
       }
       const dbPath = 'iptv.db';
       return await openDatabase(dbPath,
-          version: 7, onCreate: _createDB, onUpgrade: _upgradeDB);
+          version: 9, onCreate: _createDB, onUpgrade: _upgradeDB);
     } else {
       final dbPath = await getDatabasesPath();
       final path = join(dbPath, filePath);
       return await openDatabase(path,
-          version: 7, onCreate: _createDB, onUpgrade: _upgradeDB);
+          version: 9, onCreate: _createDB, onUpgrade: _upgradeDB);
     }
   }
 
@@ -137,24 +137,7 @@ class DatabaseHelper {
       )
     ''');
 
-    await db.execute('''
-      CREATE TABLE series_streams (
-        series_id INTEGER PRIMARY KEY,
-        num INTEGER,
-        name TEXT,
-        stream_type TEXT,
-        cover TEXT,
-        epg_channel_id TEXT,
-        added TEXT,
-        category_id TEXT,
-        custom_sid TEXT,
-        tv_archive TEXT,
-        direct_source TEXT,
-        tv_archive_duration TEXT,
-        live TEXT,
-        FOREIGN KEY (category_id) REFERENCES movie_categories(category_id)
-      )
-    ''');
+    await _createSeriesStreamsTable(db);
 
     await db.execute('''
       CREATE TABLE watch_progress (
@@ -324,6 +307,58 @@ class DatabaseHelper {
     if (oldVersion < 7) {
       await _addSeriesMetadataColumns(db);
     }
+
+    if (oldVersion < 8) {
+      // Older clients cached mixed or incomplete catalogs. Refresh only catalog
+      // data; keep watch history, downloads, education records, and preferences.
+      for (final table in [
+        'streams',
+        'movie_streams',
+        'series_streams',
+        'categories',
+        'movie_categories',
+        'series_categories',
+      ]) {
+        await db.delete(table);
+      }
+    }
+
+    if (oldVersion < 9) {
+      // The previous table referenced movie_categories and prevented category
+      // changes from being reflected in the series catalog. Rebuild its cache.
+      await db.delete('series_categories');
+      await db.execute('DROP TABLE IF EXISTS series_streams');
+      await _createSeriesStreamsTable(db);
+    }
+  }
+
+  Future<void> _createSeriesStreamsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE series_streams (
+        series_id INTEGER PRIMARY KEY,
+        num INTEGER,
+        name TEXT,
+        stream_type TEXT,
+        cover TEXT,
+        epg_channel_id TEXT,
+        added TEXT,
+        category_id TEXT,
+        plot TEXT,
+        cast TEXT,
+        director TEXT,
+        genre TEXT,
+        releaseDate TEXT,
+        rating TEXT,
+        backdrop_path TEXT,
+        youtube_trailer TEXT,
+        episode_run_time TEXT,
+        custom_sid TEXT,
+        tv_archive TEXT,
+        direct_source TEXT,
+        tv_archive_duration TEXT,
+        live TEXT
+      )
+    ''');
   }
 
   Future<void> _addSeriesMetadataColumns(Database db) async {

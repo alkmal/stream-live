@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:iptv/app_material/app_colors.dart';
 import 'package:video_player/video_player.dart';
 
@@ -61,6 +62,28 @@ class _StorePlayerScreenState extends State<StorePlayerScreen> {
                     ),
                   ),
                 )),
+          Positioned(
+            top: 16,
+            left: 16,
+            child: SafeArea(
+              child: Material(
+                color: Colors.black54,
+                shape: const CircleBorder(),
+                child: IconButton(
+                  tooltip: 'رجوع',
+                  icon:
+                      const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                  onPressed: () {
+                    if (Navigator.of(context).canPop()) {
+                      Get.back();
+                    } else {
+                      Get.offAllNamed('/home');
+                    }
+                  },
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );

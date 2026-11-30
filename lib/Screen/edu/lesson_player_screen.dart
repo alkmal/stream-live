@@ -1,10 +1,15 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:iptv/controller/edu_controller.dart';
 import 'package:iptv/model/edu_lesson_model.dart';
+import 'package:video_player/video_player.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
+import 'package:youtube_player_iframe/youtube_player_iframe.dart' as iframe;
 
 class LessonPlayerScreen extends StatefulWidget {
   final EduLesson lesson;
@@ -25,6 +30,10 @@ class LessonPlayerScreen extends StatefulWidget {
 class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
   late EduController _edu;
   YoutubePlayerController? _ytController;
+  iframe.YoutubePlayerController? _webYoutubeController;
+  StreamSubscription<iframe.YoutubeVideoState>? _webYoutubeProgress;
+  VideoPlayerController? _videoController;
+  String? _videoError;
   late int _currentIndex;
   late EduLesson _currentLesson;
   bool _markedWatched = false;
@@ -43,9 +52,47 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
   void _initPlayer() {
     _ytController?.dispose();
     _ytController = null;
+    final oldWebYoutubeController = _webYoutubeController;
+    _webYoutubeController = null;
+    unawaited(_webYoutubeProgress?.cancel());
+    _webYoutubeProgress = null;
+    if (oldWebYoutubeController != null) {
+      unawaited(oldWebYoutubeController.close());
+    }
+    final oldVideoController = _videoController;
+    _videoController = null;
+    if (oldVideoController != null) {
+      oldVideoController.removeListener(_handleVideoProgress);
+      unawaited(oldVideoController.dispose());
+    }
+    _videoError = null;
     _markedWatched = false;
 
-    if (_currentLesson.isYoutube && _currentLesson.youtubeId != null) {
+    final directVideoUrl = _resolveDirectVideoUrl();
+    if (directVideoUrl != null) {
+      _initializeDirectVideo(directVideoUrl);
+    } else if (kIsWeb && _currentLesson.youtubeId != null) {
+      final controller = iframe.YoutubePlayerController.fromVideoId(
+        videoId: _currentLesson.youtubeId!,
+        autoPlay: true,
+        params: const iframe.YoutubePlayerParams(
+          showControls: true,
+          showFullscreenButton: true,
+          enableCaption: false,
+          privacyEnhancedMode: true,
+        ),
+      );
+      _webYoutubeController = controller;
+      _webYoutubeProgress = controller.videoStateStream.listen((state) {
+        if (_markedWatched || !mounted) return;
+        final duration = controller.value.metaData.duration;
+        if (duration.inMilliseconds > 0 &&
+            state.position.inMilliseconds >= duration.inMilliseconds / 2) {
+          _markedWatched = true;
+          _edu.markLessonWatched(_currentLesson.id);
+        }
+      });
+    } else if (_currentLesson.isYoutube && _currentLesson.youtubeId != null) {
       _ytController = YoutubePlayerController(
         initialVideoId: _currentLesson.youtubeId!,
         flags: const YoutubePlayerFlags(
@@ -55,6 +102,67 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
         ),
       );
       _ytController!.addListener(_handleYoutubeProgress);
+    }
+  }
+
+  String? _resolveDirectVideoUrl() {
+    final videoFile = _currentLesson.videoFile?.trim();
+    if (videoFile != null && videoFile.isNotEmpty) return videoFile;
+
+    final lessonLink = _currentLesson.lessonLink?.trim();
+    if (lessonLink != null &&
+        lessonLink.isNotEmpty &&
+        !_looksLikeYoutube(lessonLink)) {
+      // VI and LI lesson URLs are supplied as direct media links by the API.
+      return lessonLink;
+    }
+
+    final backupLink = _currentLesson.backupLink?.trim();
+    if (backupLink != null &&
+        backupLink.isNotEmpty &&
+        !_looksLikeYoutube(backupLink)) {
+      return backupLink;
+    }
+    return null;
+  }
+
+  bool _looksLikeYoutube(String url) {
+    final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+    return host == 'youtu.be' ||
+        host.endsWith('.youtube.com') ||
+        host == 'youtube.com' ||
+        host.endsWith('.youtube-nocookie.com');
+  }
+
+  void _initializeDirectVideo(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.hasScheme) {
+      _videoError = 'رابط الفيديو غير صالح';
+      return;
+    }
+
+    final controller = VideoPlayerController.networkUrl(uri);
+    _videoController = controller;
+    controller.addListener(_handleVideoProgress);
+    controller.initialize().then((_) {
+      if (mounted && identical(_videoController, controller)) setState(() {});
+    }).catchError((Object error) {
+      if (mounted && identical(_videoController, controller)) {
+        setState(() => _videoError = 'تعذّر تشغيل الفيديو: $error');
+      }
+    });
+  }
+
+  void _handleVideoProgress() {
+    if (_markedWatched || !mounted) return;
+    final controller = _videoController;
+    if (controller == null || !controller.value.isInitialized) return;
+    final duration = controller.value.duration;
+    if (duration.inMilliseconds > 0 &&
+        controller.value.position.inMilliseconds >=
+            duration.inMilliseconds / 2) {
+      _markedWatched = true;
+      _edu.markLessonWatched(_currentLesson.id);
     }
   }
 
@@ -85,34 +193,51 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
   @override
   void dispose() {
     _ytController?.dispose();
+    unawaited(_webYoutubeProgress?.cancel());
+    final webYoutubeController = _webYoutubeController;
+    if (webYoutubeController != null) unawaited(webYoutubeController.close());
+    final videoController = _videoController;
+    if (videoController != null) {
+      videoController.removeListener(_handleVideoProgress);
+      unawaited(videoController.dispose());
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (kIsWeb) {
-      return _buildScaffold(_buildWebLessonPlayer());
+    final videoController = _videoController;
+    if (videoController != null) {
+      return _buildScaffold(_buildDirectVideoPlayer(videoController));
+    }
+
+    final webYoutubeController = _webYoutubeController;
+    if (webYoutubeController != null) {
+      return _buildScaffold(
+        _buildPlayerFrame(
+          iframe.YoutubePlayer(
+            controller: webYoutubeController,
+            aspectRatio: 16 / 9,
+          ),
+        ),
+      );
+    }
+
+    if (kIsWeb || _ytController == null) {
+      return _buildScaffold(_buildUnavailablePlayer());
     }
 
     return YoutubePlayerBuilder(
-      player: _ytController != null
-          ? YoutubePlayer(
-              controller: _ytController!,
-              showVideoProgressIndicator: true,
-              progressColors: const ProgressBarColors(
-                playedColor: Color(0xFF6C63FF),
-                handleColor: Color(0xFF6C63FF),
-              ),
-            )
-          : YoutubePlayer(
-              controller: YoutubePlayerController(initialVideoId: ''),
-            ),
+      player: YoutubePlayer(
+        controller: _ytController!,
+        showVideoProgressIndicator: true,
+        progressColors: const ProgressBarColors(
+          playedColor: Color(0xFF6C63FF),
+          handleColor: Color(0xFF6C63FF),
+        ),
+      ),
       builder: (ctx, player) {
-        return _buildScaffold(
-          _currentLesson.isYoutube && _ytController != null
-              ? player
-              : _buildNonYoutubePlayer(),
-        );
+        return _buildScaffold(player);
       },
     );
   }
@@ -184,72 +309,107 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
     );
   }
 
-  Widget _buildWebLessonPlayer() {
-    final link = _currentLesson.isYoutube && _currentLesson.youtubeId != null
-        ? 'https://www.youtube.com/watch?v=${_currentLesson.youtubeId}'
-        : (_currentLesson.videoFile ?? _currentLesson.lessonLink);
+  Widget _buildPlayerFrame(Widget player) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final maxHeight = MediaQuery.sizeOf(context).height * 0.52;
+        final height = math.min(width * 9 / 16, maxHeight).toDouble();
+        final playerWidth = math.min(width, height * 16 / 9).toDouble();
+        return Container(
+          width: double.infinity,
+          height: height,
+          color: Colors.black,
+          alignment: Alignment.center,
+          child: SizedBox(width: playerWidth, height: height, child: player),
+        );
+      },
+    );
+  }
 
-    return Container(
-      height: 220,
-      color: Colors.black,
-      child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.play_circle_outline,
-                color: Colors.white54, size: 64),
-            const SizedBox(height: 12),
-            const Text(
-              'تشغيل الدرس',
-              style: TextStyle(color: Colors.white70, fontSize: 15),
-            ),
-            const SizedBox(height: 12),
-            if (link != null && link.isNotEmpty)
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF6C63FF),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
+  Widget _buildDirectVideoPlayer(VideoPlayerController controller) {
+    return _buildPlayerFrame(
+      Stack(
+        alignment: Alignment.center,
+        children: [
+          if (controller.value.isInitialized)
+            Positioned.fill(child: VideoPlayer(controller))
+          else
+            const Positioned.fill(
+              child: ColoredBox(
+                color: Colors.black,
+                child: Center(
+                  child: CircularProgressIndicator(color: Color(0xFF6C63FF)),
                 ),
-                icon: const Icon(Icons.open_in_new),
-                label: const Text('فتح الفيديو'),
-                onPressed: () => launchUrl(Uri.parse(link),
-                    mode: LaunchMode.platformDefault),
               ),
+            ),
+          if (_videoError != null)
+            Positioned.fill(
+              child: ColoredBox(
+                color: Colors.black87,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Text(
+                      _videoError!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white70),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (controller.value.isInitialized && _videoError == null) ...[
+            IconButton.filledTonal(
+              onPressed: () {
+                setState(() {
+                  controller.value.isPlaying
+                      ? controller.pause()
+                      : controller.play();
+                });
+              },
+              iconSize: 34,
+              icon: Icon(controller.value.isPlaying
+                  ? Icons.pause_rounded
+                  : Icons.play_arrow_rounded),
+            ),
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 8,
+              child: VideoProgressIndicator(
+                controller,
+                allowScrubbing: true,
+                colors: const VideoProgressColors(
+                  playedColor: Color(0xFF6C63FF),
+                  bufferedColor: Colors.white38,
+                  backgroundColor: Colors.white24,
+                ),
+              ),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
 
-  Widget _buildNonYoutubePlayer() {
-    final link = _currentLesson.videoFile ?? _currentLesson.lessonLink;
-    return Container(
-      height: 220,
-      color: Colors.black,
-      child: Center(
+  Widget _buildUnavailablePlayer() {
+    final link = _currentLesson.videoFile ??
+        _currentLesson.lessonLink ??
+        _currentLesson.backupLink;
+    return _buildPlayerFrame(
+      Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.play_circle_outline,
-                color: Colors.white54, size: 64),
-            const SizedBox(height: 12),
-            const Text(
-              'اضغط لفتح الدرس في المتصفح',
-              style: TextStyle(color: Colors.white60),
-            ),
-            const SizedBox(height: 12),
+            const Icon(Icons.error_outline, color: Colors.white54, size: 48),
+            const SizedBox(height: 10),
+            const Text('رابط الدرس غير صالح أو غير متاح',
+                style: TextStyle(color: Colors.white70)),
             if (link != null && link.isNotEmpty)
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF6C63FF),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                ),
-                icon: const Icon(Icons.open_in_new),
-                label: const Text('فتح الدرس'),
-                onPressed: () => launchUrl(Uri.parse(link),
-                    mode: LaunchMode.externalApplication),
+              TextButton(
+                onPressed: () => launchUrl(Uri.parse(link)),
+                child: const Text('فتح الرابط'),
               ),
           ],
         ),

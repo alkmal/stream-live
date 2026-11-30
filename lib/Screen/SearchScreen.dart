@@ -252,15 +252,6 @@ class _SearchScreenState extends State<SearchScreen> {
         return InkWell(
           onTap: () {
             if (selectedType != 0) {
-              if (kIsWeb && item.streamId != null) {
-                Get.toNamed(
-                  selectedType == 1
-                      ? movieRoute(item)
-                      : seriesRouteFromStream(item),
-                  arguments: item,
-                );
-                return;
-              }
               Get.to(() => MovieDetailsScreen(
                     streamModel: item,
                     isMovie: selectedType == 1,

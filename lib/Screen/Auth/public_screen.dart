@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
+import 'package:iptv/Screen/Auth/LoginScreen.dart';
 import 'package:iptv/Screen/HomeScreen.dart';
 import 'package:iptv/Screen/SplashScreen.dart';
 import 'package:iptv/Widget/button_widget.dart';
@@ -243,7 +244,21 @@ class _PublicScreenState extends State<PublicScreen> with AppHelper {
                     onEditingComplete: login,
                   ),
                   const SizedBox(
-                    height: 30,
+                    height: 20,
+                  ),
+                  Center(
+                    child: InkWell(
+                      onTap: () {
+                        Get.offAll(() => LoginScreen());
+                      },
+                      child: Text(
+                        'العودة إلى تسجيل الدخول الخاص (الافتراضي)',
+                        style: AppStyles().font14(
+                          color: AppColors.primryColor,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
                   ),
                   Visibility(
                     visible: !isClicked,

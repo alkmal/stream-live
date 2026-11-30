@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:iptv/api/api_controller/api_controller.dart';
 import 'package:iptv/database/database_helper.dart';
@@ -104,28 +105,34 @@ class HomeGetxController extends GetxController {
       isLoadingStream.value = true;
     }
 
-    final dbHelper = DatabaseHelper.instance;
-    if (clearData) {
-      await dbHelper.clearStreams();
-    }
-    List<StreamModel> localStreams = await dbHelper.getAllStreams();
-    streams.clear();
+    try {
+      final dbHelper = DatabaseHelper.instance;
+      if (clearData) await dbHelper.clearStreams();
+      var localStreams = await dbHelper.getAllStreams();
+      if (localStreams.any(
+        (stream) => (stream.streamType ?? '').toLowerCase() != 'live',
+      )) {
+        await dbHelper.clearStreams();
+        localStreams = [];
+      }
 
-    if (localStreams.isNotEmpty) {
-      streams.addAll(localStreams);
-    } else {
-      var newStreams = await ApiController().getStreams(
-        onProgress: (p0) {
-          streamPrcent.value = (p0 * 100).toInt();
-        },
-      );
+      final loadedStreams = localStreams.isNotEmpty
+          ? localStreams
+          : await ApiController().getStreams(
+              onProgress: (progress) {
+                streamPrcent.value = (progress * 100).toInt();
+              },
+            );
+      streams.assignAll(loadedStreams);
+    } catch (error, stackTrace) {
+      debugPrint('Loading live streams failed: $error');
+      debugPrint(stackTrace.toString());
       streams.clear();
-      streams.addAll(newStreams);
-    }
-
-    if (load) {
-      isLoadingStream.value = false;
-      streamPrcent.value = 0;
+    } finally {
+      if (load) {
+        isLoadingStream.value = false;
+        streamPrcent.value = 0;
+      }
     }
   }
 
@@ -166,31 +173,34 @@ class HomeGetxController extends GetxController {
       isLoadingMovieStream.value = true;
     }
 
-    final dbHelper = DatabaseHelper.instance;
-    if (clearData) {
-      await dbHelper.clearMovieStreams();
-    }
+    try {
+      final dbHelper = DatabaseHelper.instance;
+      if (clearData) await dbHelper.clearMovieStreams();
+      var localMovieStreams = await dbHelper.getAllMovieStreams();
+      if (localMovieStreams.any(
+        (stream) => (stream.streamType ?? '').toLowerCase() != 'movie',
+      )) {
+        await dbHelper.clearMovieStreams();
+        localMovieStreams = [];
+      }
 
-    List<StreamModel> localMovieStreams = await dbHelper.getAllMovieStreams();
-
-    movieStreams.clear();
-
-    if (localMovieStreams.isNotEmpty) {
+      final loadedStreams = localMovieStreams.isNotEmpty
+          ? localMovieStreams
+          : await ApiController().getMovieStreams(
+              onProgress: (progress) {
+                movieStreamPrcent.value = (progress * 100).toInt();
+              },
+            );
+      movieStreams.assignAll(loadedStreams);
+    } catch (error, stackTrace) {
+      debugPrint('Loading movie streams failed: $error');
+      debugPrint(stackTrace.toString());
       movieStreams.clear();
-      movieStreams.addAll(localMovieStreams);
-    } else {
-      var newMovieStreams = await ApiController().getMovieStreams(
-        onProgress: (p0) {
-          movieStreamPrcent.value = (p0 * 100).toInt();
-        },
-      );
-      movieStreams.clear();
-      movieStreams.addAll(newMovieStreams);
-    }
-
-    if (load) {
-      isLoadingMovieStream.value = false;
-      movieStreamPrcent.value = 0;
+    } finally {
+      if (load) {
+        isLoadingMovieStream.value = false;
+        movieStreamPrcent.value = 0;
+      }
     }
   }
 
@@ -370,28 +380,27 @@ class HomeGetxController extends GetxController {
       isLoadingSeriesCategory.value = true;
     }
 
-    final dbHelper = DatabaseHelper.instance;
-    if (clearData) {
-      await dbHelper.clearSeriesCategories();
-    }
-    List<CategoryModel> localSeriesCategories =
-        await dbHelper.getAllSeriesCategories();
-    if (localSeriesCategories.isNotEmpty) {
-      seriesCategories.clear();
-      seriesCategories.addAll(localSeriesCategories);
-      _dedupeAndSortCategories(seriesCategories);
-    } else {
-      var newSerieseCategories = await ApiController().getSeriesCategories();
-      seriesCategories.clear();
-      seriesCategories.addAll(newSerieseCategories);
-      _dedupeAndSortCategories(seriesCategories);
-      for (var category in newSerieseCategories) {
-        await dbHelper.insertSeriesCategory(category);
+    try {
+      final dbHelper = DatabaseHelper.instance;
+      if (clearData) await dbHelper.clearSeriesCategories();
+      final localSeriesCategories = await dbHelper.getAllSeriesCategories();
+      if (localSeriesCategories.isNotEmpty) {
+        seriesCategories.assignAll(localSeriesCategories);
+        _dedupeAndSortCategories(seriesCategories);
+      } else {
+        final newSeriesCategories = await ApiController().getSeriesCategories();
+        seriesCategories.assignAll(newSeriesCategories);
+        _dedupeAndSortCategories(seriesCategories);
+        for (final category in newSeriesCategories) {
+          await dbHelper.insertSeriesCategory(category);
+        }
       }
-    }
-
-    if (load) {
-      isLoadingSeriesCategory.value = false;
+    } catch (error, stackTrace) {
+      debugPrint('Loading series categories failed: $error');
+      debugPrint(stackTrace.toString());
+      seriesCategories.clear();
+    } finally {
+      if (load) isLoadingSeriesCategory.value = false;
     }
   }
 
@@ -401,31 +410,51 @@ class HomeGetxController extends GetxController {
       isLoadingSeriesStream.value = true;
     }
 
-    final dbHelper = DatabaseHelper.instance;
-    if (clearData) {
-      await dbHelper.clearSeriesStreams();
-    }
+    try {
+      final dbHelper = DatabaseHelper.instance;
+      if (clearData) await dbHelper.clearSeriesStreams();
 
-    List<StreamSeriesModel> localSeriesStreams =
-        await dbHelper.getAllSeriesStreams();
-    seriesStreams.clear();
+      var localSeriesStreams = await dbHelper.getAllSeriesStreams();
+      final categoryIds = seriesCategories
+          .map((category) => category.categoryId)
+          .whereType<String>()
+          .toSet();
+      bool isValidSeries(StreamSeriesModel item) {
+        final categoryId = item.categoryId?.trim() ?? '';
+        return (item.name?.trim().isNotEmpty ?? false) &&
+            categoryId.isNotEmpty &&
+            int.tryParse(item.streamId?.toString() ?? '') != null &&
+            (categoryIds.isEmpty || categoryIds.contains(categoryId));
+      }
 
-    if (localSeriesStreams.isNotEmpty) {
+      if (localSeriesStreams.isNotEmpty &&
+          !localSeriesStreams.every(isValidSeries)) {
+        await dbHelper.clearSeriesStreams();
+        localSeriesStreams = [];
+      }
+
+      final loadedSeries = localSeriesStreams.isNotEmpty
+          ? localSeriesStreams
+          : await ApiController().getSeriesStreams(
+              onProgress: (progress) {
+                seriesStreamPrcent.value = (progress * 100).toInt();
+              },
+            );
+      final refreshedCategories = await dbHelper.getAllSeriesCategories();
+      if (refreshedCategories.isNotEmpty) {
+        seriesCategories.assignAll(refreshedCategories);
+        _dedupeAndSortCategories(seriesCategories);
+      }
+      seriesStreams.assignAll(loadedSeries);
+    } catch (error, stackTrace) {
+      debugPrint('Loading series streams failed: $error');
+      debugPrint(stackTrace.toString());
       seriesStreams.clear();
-      seriesStreams.addAll(localSeriesStreams);
-    } else {
-      var newSeriesStreams = await ApiController().getSeriesStreams(
-        onProgress: (p0) {
-          seriesStreamPrcent.value = (p0 * 100).toInt();
-        },
-      );
-      seriesStreams.clear();
-      seriesStreams.addAll(newSeriesStreams);
-    }
-
-    if (load) {
-      isLoadingSeriesStream.value = false;
-      seriesStreamPrcent.value = 0;
+    } finally {
+      if (load) {
+        isLoadingSeriesStream.value = false;
+        seriesStreamPrcent.value = 0;
+      }
     }
   }
 

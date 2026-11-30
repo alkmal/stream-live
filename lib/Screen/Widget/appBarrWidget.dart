@@ -5,10 +5,9 @@ import 'package:iptv/Screen/Auth/public_screen.dart';
 import 'package:iptv/Screen/Profile/ProfileScreen.dart';
 import 'package:iptv/Screen/Profile/update_password_screen.dart';
 import 'package:iptv/Screen/Profile/update_profile_screen.dart';
-import 'package:iptv/Screen/SearchScreen.dart';
 import 'package:iptv/Screen/SplashScreen.dart';
 import 'package:iptv/Screen/downloaded_screen/downloaded_screen.dart';
-import 'package:iptv/Screen/edu/teach_screen.dart';
+import 'package:iptv/api/api_controller/api_controller.dart';
 import 'package:iptv/api/api_helper.dart';
 import 'package:iptv/app_material/app_colors.dart';
 import 'package:iptv/app_material/app_styles.dart';
@@ -42,15 +41,33 @@ class _AppBar_WidgetState extends State<AppBar_Widget>
   //     Get.put(InternetSpeedGetxController());
 
   @override
+  void initState() {
+    super.initState();
+    if (operatorModel == null) {
+      ApiController().getOperator().then((val) {
+        if (mounted && val != null) {
+          setState(() {
+            operatorModel = val;
+          });
+        }
+      }).catchError((_) {});
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isCompact = screenWidth < 750;
+
     return AppBar(
       toolbarHeight: 45,
       elevation: 0,
       backgroundColor: Colors.transparent,
-      leadingWidth: 250,
+      leadingWidth: isCompact ? (widget.showBack ? 150 : 120) : 250,
       leading: Padding(
         padding: const EdgeInsets.all(8.0),
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             //
             Visibility(
@@ -93,55 +110,62 @@ class _AppBar_WidgetState extends State<AppBar_Widget>
         ),
       ),
       centerTitle: true,
-      title: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(SharedPrefController().isTrial == '1' ? 'مجاني : ' : 'مدفوع : ',
-              style: AppStyles().font14(
-                color: AppColors.blackColor,
-                fontWeight: FontWeight.w300,
-              )),
-          InkWell(
-            onTap: operatorModel!.type == 'operator' ||
-                    operatorModel!.type == 'private'
-                ? () {
-                    operatorModel != null && operatorModel!.data != null
-                        ? contactDialog()
-                        : soonDialog();
-                  }
-                : null,
-            child: Text(
-                SharedPrefController().status == 'Active'
-                    ? 'مفعل'
-                    : SharedPrefController().status,
-                style: AppStyles().font14(
-                  color: SharedPrefController().status == 'Active'
-                      ? AppColors.greenColor
-                      : AppColors.redColor,
-                  fontWeight: FontWeight.w300,
-                )),
-          ),
-          const SizedBox(
-            width: 10,
-            height: 20,
-            child: VerticalDivider(),
-          ),
-          Text(' تاريخ الانتهاء : ',
-              style: AppStyles().font14(
-                color: AppColors.blackColor,
-                fontWeight: FontWeight.w300,
-              )),
-          Text(
-              SharedPrefController().expDate != null
-                  ? timeStam(SharedPrefController().expDate!.toString())
-                  : 'غير محدد',
-              style: AppStyles().font14(
-                color: AppColors.primryColor,
-                fontWeight: FontWeight.w300,
-              )),
-        ],
-      ),
+      title: isCompact
+          ? null
+          : Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                    SharedPrefController().isTrial == '1'
+                        ? 'مجاني : '
+                        : 'مدفوع : ',
+                    style: AppStyles().font14(
+                      color: AppColors.blackColor,
+                      fontWeight: FontWeight.w300,
+                    )),
+                InkWell(
+                  onTap: (operatorModel?.type == 'operator' ||
+                          operatorModel?.type == 'private')
+                      ? () {
+                          operatorModel != null && operatorModel!.data != null
+                              ? contactDialog()
+                              : soonDialog();
+                        }
+                      : null,
+                  child: Text(
+                      SharedPrefController().status == 'Active'
+                          ? 'مفعل'
+                          : (SharedPrefController().status.isEmpty
+                              ? 'نشط'
+                              : SharedPrefController().status),
+                      style: AppStyles().font14(
+                        color: SharedPrefController().status == 'Active'
+                            ? AppColors.greenColor
+                            : AppColors.redColor,
+                        fontWeight: FontWeight.w300,
+                      )),
+                ),
+                const SizedBox(
+                  width: 10,
+                  height: 20,
+                  child: VerticalDivider(),
+                ),
+                Text(' تاريخ الانتهاء : ',
+                    style: AppStyles().font14(
+                      color: AppColors.blackColor,
+                      fontWeight: FontWeight.w300,
+                    )),
+                Text(
+                    SharedPrefController().expDate != null
+                        ? timeStam(SharedPrefController().expDate!.toString())
+                        : 'غير محدد',
+                    style: AppStyles().font14(
+                      color: AppColors.primryColor,
+                      fontWeight: FontWeight.w300,
+                    )),
+              ],
+            ),
       actions: [
         TextButton(
           child: const Text('التعليم'),
@@ -335,7 +359,7 @@ class _AppBar_WidgetState extends State<AppBar_Widget>
                 await homeGetxController.getStreams(clearData: true);
                 homeGetxController.getMovieCategories(clearData: true);
                 await homeGetxController.getMovieStreams(clearData: true);
-                homeGetxController.getSeriesCategories(clearData: true);
+                await homeGetxController.getSeriesCategories(clearData: true);
                 await homeGetxController.getSeriesStreams(clearData: true);
                 SharedPrefController().updateLastDataUpdata(
                     lastDataUpdate: DateTime.now().toString());
@@ -365,7 +389,7 @@ class _AppBar_WidgetState extends State<AppBar_Widget>
                 // Dispose of the controller if necessary
                 // }
 
-                Get.offAll(() => operatorModel!.type == 'public'
+                Get.offAll(() => (operatorModel?.type == 'public')
                     ? const PublicScreen()
                     : const LoginScreen());
                 // controller.release();
