@@ -19,15 +19,20 @@ import 'package:iptv/database/database_helper.dart';
 import 'package:iptv/model/stream_model.dart';
 import 'package:iptv/shared_preferences/shared_pref_controller.dart';
 import 'package:iptv/utils/app_helper.dart';
+import 'package:iptv/utils/friendly_routes.dart';
+import 'package:iptv/utils/playback_access.dart';
+import 'package:iptv/utils/share_content.dart';
 import 'package:iptv/utils/stream_url_builder.dart';
 
 class MovieDetailsScreen extends StatefulWidget {
   final StreamModel streamModel;
   final bool isMovie;
+  final String? initialEpisodeId;
   const MovieDetailsScreen({
     super.key,
     required this.streamModel,
     required this.isMovie,
+    this.initialEpisodeId,
   });
 
   @override
@@ -94,6 +99,8 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen>
             cast: widget.streamModel.cast,
             genre: widget.streamModel.genre,
             backdropPath: widget.streamModel.backdropPath,
+            seriesId: widget.streamModel.streamId,
+            initialEpisodeId: widget.initialEpisodeId,
           );
 
     return Scaffold(
@@ -105,33 +112,26 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen>
                   flex: 3,
                   child: ButtonWidget(
                     onPressed: () async {
-                      if (SharedPrefController().name.isEmpty) {
-                        SharedPrefController().clear();
-                        if (!kIsWeb) {
-                          DatabaseHelper.instance.clearDatabase();
-                        }
-                        Future.delayed(
-                          const Duration(milliseconds: 1),
-                          () {
-                            Get.offAll(() => const SplashScreen());
-                            showMeesage(
-                              title: 'انتهت الجلسة',
-                              // subTitle: 'تم انتهاء الجلسة الخاصة بك',
-                              isError: true,
-                            );
-                          },
-                        );
-                        return;
-                      }
-                      final directSource =
-                          widget.streamModel.directSource?.trim() ?? '';
-                      final url = widget.isMovie && directSource.isNotEmpty
+                      final directSource = directPlaybackUrl(
+                        widget.streamModel.directSource,
+                      );
+                      final url = directSource.isNotEmpty
                           ? directSource
                           : contentPlaybackUrl(
                               contentId: widget.streamModel.streamId,
-                              type: widget.isMovie ? 'movie' : 'series',
+                              type: 'movie',
                               extension: 'mp4',
                             );
+                      if (!await ensurePlaybackAccess(
+                        type: 'movie',
+                        url: url,
+                        title: widget.streamModel.name ?? '',
+                        contentId: widget.streamModel.streamId,
+                        extension: 'mp4',
+                        directSource: widget.streamModel.directSource,
+                      )) {
+                        return;
+                      }
                       // await Get.to(() => PlayerScreen(
                       await Get.to(() =>
                           // Platform.isAndroid
@@ -225,9 +225,9 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen>
                                     return;
                                   }
 
-                                  final directSource =
-                                      widget.streamModel.directSource?.trim() ??
-                                          '';
+                                  final directSource = directPlaybackUrl(
+                                    widget.streamModel.directSource,
+                                  );
                                   final url =
                                       widget.isMovie && directSource.isNotEmpty
                                           ? directSource
@@ -368,6 +368,30 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen>
                       Get.offAllNamed('/home');
                     }
                   },
+                ),
+              ),
+            ),
+          ),
+          PositionedDirectional(
+            top: 12,
+            end: 12,
+            child: SafeArea(
+              child: Material(
+                color: Colors.black.withValues(alpha: .68),
+                shape: const CircleBorder(),
+                child: IconButton(
+                  tooltip: widget.isMovie ? 'مشاركة الفيلم' : 'مشاركة المسلسل',
+                  icon: const Icon(Icons.share_rounded, color: Colors.white),
+                  onPressed: widget.streamModel.streamId == null
+                      ? null
+                      : () => shareAppRoute(
+                            route: widget.isMovie
+                                ? movieRoute(widget.streamModel)
+                                : seriesRouteFromStream(widget.streamModel),
+                            title: widget.streamModel.name ??
+                                (widget.isMovie ? 'فيلم' : 'مسلسل'),
+                            context: context,
+                          ),
                 ),
               ),
             ),

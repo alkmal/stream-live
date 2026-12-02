@@ -28,6 +28,16 @@ class EduLesson {
   bool get isYoutube => lessonLinkType == 'YT' || youtubeId != null;
   bool get isVideo => lessonLinkType == 'VI' || videoFile != null;
 
+  String? get youtubeUrl {
+    final link = lessonLink?.trim();
+    if (link == null || link.isEmpty) return null;
+    final id = youtubeId;
+    if (id != null && id.isNotEmpty) {
+      return Uri.https('www.youtube.com', '/watch', {'v': id}).toString();
+    }
+    return _looksLikeYoutubeUrl(link) ? link : null;
+  }
+
   String? get youtubeId {
     final link = lessonLink?.trim();
     if (link == null || link.isEmpty) return null;
@@ -50,6 +60,14 @@ class EduLesson {
       }
     }
     return null;
+  }
+
+  bool _looksLikeYoutubeUrl(String link) {
+    final host = Uri.tryParse(link)?.host.toLowerCase() ?? '';
+    return host == 'youtube.com' ||
+        host.endsWith('.youtube.com') ||
+        host == 'youtu.be' ||
+        host.endsWith('.youtube-nocookie.com');
   }
 
   factory EduLesson.fromJson(Map<String, dynamic> json) {

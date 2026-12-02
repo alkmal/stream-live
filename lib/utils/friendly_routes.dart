@@ -26,6 +26,13 @@ String seriesRoute(StreamSeriesModel stream) =>
 String seriesRouteFromStream(StreamModel stream) =>
     '/series/${stream.streamId}/${routeSlug(stream.name)}';
 
+String seriesEpisodeRoute(
+  Object? seriesId,
+  String episodeId,
+  String? episodeTitle,
+) =>
+    '/series/$seriesId/episode/$episodeId/${routeSlug(episodeTitle)}';
+
 String educationRoute() => '/edu';
 
 String eduLevelRoute(EduLevel level) =>

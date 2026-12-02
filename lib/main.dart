@@ -183,6 +183,14 @@ class IPTV extends StatelessWidget {
           ),
         ),
         GetPage(
+          name: '/series/:id/episode/:episodeId/:slug',
+          page: () => DeepLinkScreen(
+            type: 'series',
+            id: Get.parameters['id'] ?? '',
+            episodeId: Get.parameters['episodeId'],
+          ),
+        ),
+        GetPage(
           name: '/series/:id/:slug',
           page: () => DeepLinkScreen(
             type: 'series',

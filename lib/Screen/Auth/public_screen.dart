@@ -3,7 +3,6 @@ import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
 import 'package:iptv/Screen/Auth/LoginScreen.dart';
-import 'package:iptv/Screen/HomeScreen.dart';
 import 'package:iptv/Screen/SplashScreen.dart';
 import 'package:iptv/Widget/button_widget.dart';
 import 'package:iptv/Widget/textFiled_widget.dart';
@@ -13,6 +12,7 @@ import 'package:iptv/app_material/app_styles.dart';
 import 'package:iptv/model/profile_model.dart';
 import 'package:iptv/shared_preferences/shared_pref_controller.dart';
 import 'package:iptv/utils/app_helper.dart';
+import 'package:iptv/utils/deep_link_redirect.dart';
 
 class PublicScreen extends StatefulWidget {
   const PublicScreen({super.key});
@@ -344,7 +344,7 @@ class _PublicScreenState extends State<PublicScreen> with AppHelper {
         await SharedPrefController()
             .saveUserData(profileModel: profileModel, isLogined: true);
 
-        Get.offAll(() => const HomeScreen());
+        await openPendingRouteOrHome();
       }
       setState(() {
         isClicked = false;

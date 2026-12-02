@@ -131,6 +131,14 @@ class SharedPrefController {
     await _sharedPreferences.remove('pending_route');
   }
 
+  Future<void> updatePendingPlayback({required String playback}) async {
+    await _sharedPreferences.setString('pending_playback', playback);
+  }
+
+  Future<void> clearPendingPlayback() async {
+    await _sharedPreferences.remove('pending_playback');
+  }
+
   Future<void> updateRole({required String role}) async {
     await _sharedPreferences.setString('role', role);
   }
@@ -250,6 +258,10 @@ class SharedPrefController {
 
   String? get pendingRoute {
     return _sharedPreferences.getString('pending_route');
+  }
+
+  String? get pendingPlayback {
+    return _sharedPreferences.getString('pending_playback');
   }
 
   String get port {

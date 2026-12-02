@@ -51,7 +51,8 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
         ..id = _elementId
         ..controls = !_isLiveMedia
         ..autoplay = _isLiveMedia
-        ..muted = _isLiveMedia
+        ..muted = false
+        ..volume = 1
         ..style.width = '100%'
         ..style.height = '100%'
         ..style.objectFit = 'contain'
@@ -88,10 +89,9 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
         ..style.gap = '8px'
         ..style.zIndex = '6';
       final soundButton = html.ButtonElement()
-        ..text = _isLiveMedia ? '🔇' : '🔊'
-        ..title = _isLiveMedia ? 'إلغاء كتم الصوت' : 'كتم الصوت'
-        ..setAttribute(
-            'aria-label', _isLiveMedia ? 'إلغاء كتم الصوت' : 'كتم الصوت')
+        ..text = '🔊'
+        ..title = 'كتم الصوت'
+        ..setAttribute('aria-label', 'كتم الصوت')
         ..style.border = '1px solid rgba(255,255,255,.22)'
         ..style.borderRadius = '50%'
         ..style.width = '42px'
@@ -209,13 +209,17 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
     if (!text) {
       box.style.display = 'none';
       box.innerHTML = '';
+          box.style.background = 'transparent';
+          box.style.pointerEvents = 'none';
       return;
     }
     box.style.display = 'flex';
+    box.style.background = 'rgba(0, 0, 0, 0.75)';
+    box.style.pointerEvents = 'auto';
     box.innerHTML =
       '<div>' +
       '<div style="font-weight:700;font-size:18px;margin-bottom:8px;">' + text + '</div>' +
-      '<div style="opacity:.82;margin-bottom:14px;">تأكد من استقرار الاتصال أو اختر قناة أخرى.</div>' +
+      '<div style="opacity:.82;margin-bottom:14px;">تحقق من الرابط والاتصال ثم أعد المحاولة.</div>' +
       (canRetry ? '<button id="' + messageId + '-retry" style="border:0;border-radius:8px;padding:10px 18px;background:#2fa9dc;color:white;cursor:pointer;font-family:inherit;font-size:14px;">إعادة المحاولة</button>' : '') +
       '</div>';
     var retry = document.getElementById(messageId + '-retry');
@@ -224,6 +228,15 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
       clearRecoveryTimer();
       attach(0);
     };
+  }
+
+  function showAudioStartPrompt() {
+    var box = document.getElementById(messageId);
+    if (!box) return;
+    box.style.display = 'flex';
+    box.style.background = 'rgba(0, 0, 0, 0.28)';
+    box.style.pointerEvents = 'none';
+    box.innerHTML = '<div style="font-weight:700;font-size:16px;">اضغط تشغيل لبدء القناة بالصوت</div>';
   }
 
   function clearWaitingTimer() {
@@ -331,6 +344,10 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
 
     video.onerror = function() {
       console.warn('Video error occurred for:', source);
+      if (!isLiveContent) {
+        setMessage('تعذّر تشغيل الفيديو في هذا المتصفح', false);
+        return;
+      }
       scheduleRecovery(video, video._streamliveHls || video._mpegtsPlayer, 'video');
     };
     video.onstalled = function() {
@@ -385,9 +402,10 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
         var playPromise = player.play();
         if (playPromise && playPromise.catch) {
           playPromise.catch(function(err) {
-            console.log('Autoplay muted fallback due to:', err);
-            video.muted = true;
-            player.play().catch(function(){});
+            console.log('Autoplay with sound requires a user gesture:', err);
+            video.muted = false;
+            video.controls = true;
+            showAudioStartPrompt();
           });
         }
         player.on(window.mpegts.Events.ERROR, function(type, detail, info) {
@@ -420,8 +438,9 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
           }
           armWaitingTimer(video);
           video.play().catch(function(){
-            video.muted = true;
-            video.play().catch(function(){});
+            video.muted = false;
+            video.controls = true;
+            showAudioStartPrompt();
           });
         });
         hls.on(window.Hls.Events.ERROR, function(event, data) {
@@ -446,14 +465,23 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
       video.controls = true;
       video.muted = false;
       clearWaitingTimer();
+      if (isLiveContent) {
+        var extensionlessLivePlay = video.play();
+        if (extensionlessLivePlay && extensionlessLivePlay.catch) {
+          extensionlessLivePlay.catch(function() {
+            showAudioStartPrompt();
+          });
+        }
+      }
       return;
     }
     armWaitingTimer(video);
     var p = video.play();
     if (p && p.catch) {
       p.catch(function() {
-        video.muted = true;
-        video.play().catch(function(){});
+        video.muted = false;
+        video.controls = true;
+        showAudioStartPrompt();
       });
     }
   }

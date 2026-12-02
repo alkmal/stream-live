@@ -17,6 +17,7 @@ import 'package:iptv/model/profile_model.dart';
 import 'package:iptv/shared_preferences/shared_pref_controller.dart';
 import 'package:iptv/utils/app_helper.dart';
 import 'package:iptv/utils/deep_link_redirect.dart';
+import 'package:iptv/utils/playback_access.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -275,6 +276,7 @@ class _LoginScreenState extends State<LoginScreen> with AppHelper {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
+        const PendingPlaybackNotice(),
         TextFiled_Widget(
           hintText: 'اسم المستخدم أو الايميل أو رقم الهاتف',
           controller: userName,
@@ -325,12 +327,11 @@ class _LoginScreenState extends State<LoginScreen> with AppHelper {
                             child: Text.rich(
                               TextSpan(children: [
                                 const TextSpan(
-                                    text:
-                                        ' اذا كان ليس لديك حساب بامكانك '),
+                                    text: ' اذا كان ليس لديك حساب بامكانك '),
                                 TextSpan(
                                     text: 'انشاء حساب بالضغط هنا',
-                                    style: AppStyles().font14(
-                                        color: AppColors.primryColor)),
+                                    style: AppStyles()
+                                        .font14(color: AppColors.primryColor)),
                               ]),
                               textAlign: TextAlign.center,
                             ),
@@ -339,8 +340,7 @@ class _LoginScreenState extends State<LoginScreen> with AppHelper {
                         SizedBox(
                           height: 15,
                           child: Divider(
-                            color:
-                                AppColors.blackColor.withValues(alpha: 0.1),
+                            color: AppColors.blackColor.withValues(alpha: 0.1),
                           ),
                         ),
                         const Text('او قم بتسجيل الدخول عبر'),
@@ -407,8 +407,8 @@ class _LoginScreenState extends State<LoginScreen> with AppHelper {
                       const TextSpan(text: ' اذا كان ليس لديك حساب بامكانك '),
                       TextSpan(
                           text: 'انشاء حساب بالضغط هنا',
-                          style: AppStyles()
-                              .font14(color: AppColors.primryColor)),
+                          style:
+                              AppStyles().font14(color: AppColors.primryColor)),
                     ]),
                     textAlign: TextAlign.center,
                   ),

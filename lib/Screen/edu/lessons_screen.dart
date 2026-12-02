@@ -8,7 +8,9 @@ import 'package:iptv/database/database_helper.dart';
 import 'package:iptv/model/edu_lesson_model.dart';
 import 'package:iptv/model/edu_unit_model.dart';
 import 'package:iptv/utils/friendly_routes.dart';
+import 'package:iptv/utils/share_content.dart';
 import 'package:shimmer/shimmer.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class LessonsScreen extends StatefulWidget {
   final EduUnit unit;
@@ -315,17 +317,61 @@ class _LessonsScreenState extends State<LessonsScreen> {
                       if (lesson.downloadLink != null &&
                           lesson.downloadLink!.isNotEmpty) ...[
                         const SizedBox(width: 6),
-                        const Icon(Icons.download_rounded,
-                            size: 12, color: Colors.white38),
+                        IconButton(
+                          tooltip: 'تحميل الدرس',
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(
+                              width: 28, height: 28),
+                          onPressed: () => launchUrl(
+                            Uri.parse(lesson.downloadLink!),
+                            mode: LaunchMode.externalApplication,
+                          ),
+                          icon: const Icon(Icons.download_rounded,
+                              size: 16, color: Color(0xFF43E97B)),
+                        ),
                       ],
+                      if (lesson.youtubeUrl != null)
+                        IconButton(
+                          tooltip: 'فتح رابط يوتيوب',
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(
+                              width: 28, height: 28),
+                          onPressed: () => launchUrl(
+                            Uri.parse(lesson.youtubeUrl!),
+                            mode: LaunchMode.externalApplication,
+                          ),
+                          icon: const Icon(Icons.play_circle_fill_rounded,
+                              size: 17, color: Color(0xFFFF3B30)),
+                        ),
                     ],
                   ),
                 ],
               ),
             ),
-            Text(
-              '${index + 1}',
-              style: const TextStyle(color: Colors.white24, fontSize: 13),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'مشاركة الدرس',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints.tightFor(width: 32, height: 32),
+                  onPressed: () => shareAppRoute(
+                    route: eduLessonRoute(lesson),
+                    title: lesson.name,
+                    context: context,
+                  ),
+                  icon: const Icon(Icons.share_rounded,
+                      size: 18, color: Colors.white70),
+                ),
+                Text(
+                  '${index + 1}',
+                  style: const TextStyle(color: Colors.white24, fontSize: 13),
+                ),
+              ],
             ),
           ],
         ),

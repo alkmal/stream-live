@@ -41,5 +41,9 @@ void main() {
     expect(embed.youtubeId, 'abc123');
     expect(shorts.youtubeId, 'xyz789');
     expect(shorts.isYoutube, isTrue);
+    expect(
+      embed.youtubeUrl,
+      'https://www.youtube.com/watch?v=abc123',
+    );
   });
 }

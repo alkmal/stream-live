@@ -6,6 +6,9 @@ import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:iptv/controller/edu_controller.dart';
 import 'package:iptv/model/edu_lesson_model.dart';
+import 'package:iptv/Widget/web_hls_player.dart';
+import 'package:iptv/utils/friendly_routes.dart';
+import 'package:iptv/utils/share_content.dart';
 import 'package:video_player/video_player.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
@@ -33,6 +36,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
   iframe.YoutubePlayerController? _webYoutubeController;
   StreamSubscription<iframe.YoutubeVideoState>? _webYoutubeProgress;
   VideoPlayerController? _videoController;
+  String? _webDirectVideoUrl;
   String? _videoError;
   late int _currentIndex;
   late EduLesson _currentLesson;
@@ -66,11 +70,16 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
       unawaited(oldVideoController.dispose());
     }
     _videoError = null;
+    _webDirectVideoUrl = null;
     _markedWatched = false;
 
     final directVideoUrl = _resolveDirectVideoUrl();
     if (directVideoUrl != null) {
-      _initializeDirectVideo(directVideoUrl);
+      if (kIsWeb) {
+        _webDirectVideoUrl = directVideoUrl;
+      } else {
+        _initializeDirectVideo(directVideoUrl);
+      }
     } else if (kIsWeb && _currentLesson.youtubeId != null) {
       final controller = iframe.YoutubePlayerController.fromVideoId(
         videoId: _currentLesson.youtubeId!,
@@ -206,6 +215,20 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final webDirectVideoUrl = _webDirectVideoUrl;
+    if (webDirectVideoUrl != null) {
+      return _buildScaffold(
+        _buildPlayerFrame(
+          WebHlsPlayer(
+            key: ValueKey(_currentLesson.id),
+            url: webDirectVideoUrl,
+            title: _currentLesson.name,
+            isLive: false,
+          ),
+        ),
+      );
+    }
+
     final videoController = _videoController;
     if (videoController != null) {
       return _buildScaffold(_buildDirectVideoPlayer(videoController));
@@ -268,6 +291,16 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                           ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'مشاركة الدرس',
+                        icon: const Icon(Icons.share_rounded,
+                            color: Colors.white70),
+                        onPressed: () => shareAppRoute(
+                          route: eduLessonRoute(_currentLesson),
+                          title: _currentLesson.name,
+                          context: context,
                         ),
                       ),
                     ],
@@ -501,6 +534,9 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
   }
 
   Widget _buildInfoCard() {
+    final youtubeUrl = _currentLesson.youtubeUrl;
+    final downloadUrl = _currentLesson.downloadLink?.trim();
+    final directVideoUrl = _resolveDirectVideoUrl();
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -516,41 +552,53 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
           const SizedBox(height: 8),
           _infoRow(Icons.play_circle_outline,
               _currentLesson.isYoutube ? 'فيديو YouTube' : 'رابط مباشر'),
-          if (_currentLesson.downloadLink != null &&
-              _currentLesson.downloadLink!.isNotEmpty)
+          if (youtubeUrl != null ||
+              (downloadUrl?.isNotEmpty ?? false) ||
+              directVideoUrl != null)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: GestureDetector(
-                onTap: () => launchUrl(
-                  Uri.parse(_currentLesson.downloadLink!),
-                  mode: LaunchMode.externalApplication,
-                ),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF43E97B).withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                        color: const Color(0xFF43E97B).withOpacity(0.3)),
-                  ),
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.download_rounded,
+              padding: const EdgeInsets.only(top: 12),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (youtubeUrl != null)
+                    OutlinedButton.icon(
+                      onPressed: () => _openExternalLink(youtubeUrl),
+                      icon: const Icon(Icons.play_circle_fill_rounded,
+                          color: Color(0xFFFF3B30), size: 18),
+                      label: const Text('فتح يوتيوب'),
+                    ),
+                  if (downloadUrl?.isNotEmpty ?? false)
+                    OutlinedButton.icon(
+                      onPressed: () => _openExternalLink(downloadUrl!),
+                      icon: const Icon(Icons.download_rounded,
                           color: Color(0xFF43E97B), size: 18),
-                      SizedBox(width: 8),
-                      Text('تحميل الدرس',
-                          style: TextStyle(
-                              color: Color(0xFF43E97B),
-                              fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                ),
+                      label: const Text('تحميل الدرس'),
+                    ),
+                  if (directVideoUrl != null)
+                    OutlinedButton.icon(
+                      onPressed: () => _openExternalLink(directVideoUrl),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                      label: const Text('فتح رابط الفيديو'),
+                    ),
+                ],
               ),
             ),
         ],
       ),
     );
+  }
+
+  Future<void> _openExternalLink(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.hasScheme) {
+      Get.snackbar('الرابط غير صالح', 'تعذر فتح الرابط.');
+      return;
+    }
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) &&
+        mounted) {
+      Get.snackbar('تعذر فتح الرابط', 'تحقق من توفر التطبيق أو المتصفح.');
+    }
   }
 
   Widget _infoRow(IconData icon, String text) {

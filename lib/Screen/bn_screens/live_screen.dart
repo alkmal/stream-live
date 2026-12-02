@@ -6,17 +6,19 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:iptv/Screen/SplashScreen.dart';
 import 'package:iptv/Widget/main_image_widget.dart';
 import 'package:iptv/Widget/web_hls_player.dart';
 import 'package:iptv/api/api_helper.dart';
 import 'package:iptv/app_material/app_colors.dart';
 import 'package:iptv/app_material/app_styles.dart';
 import 'package:iptv/controller/home_getx_controller.dart';
-import 'package:iptv/database/database_helper.dart';
+import 'package:iptv/model/stream_model.dart';
 import 'package:iptv/shared_preferences/shared_pref_controller.dart';
 import 'package:iptv/utils/app_helper.dart';
 import 'package:iptv/utils/circal_animated.dart';
+import 'package:iptv/utils/friendly_routes.dart';
+import 'package:iptv/utils/playback_access.dart';
+import 'package:iptv/utils/share_content.dart';
 import 'package:iptv/utils/stream_url_builder.dart';
 
 class LiveScreen extends StatefulWidget {
@@ -107,6 +109,7 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
         ),
         betterPlayerDataSource: dataSource,
       );
+      unawaited(_betterPlayerController!.setVolume(1.0));
       _betterPlayerController?.addEventsListener((event) async {
         await enableWakeLock();
       });
@@ -138,8 +141,8 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
         homeGetxController.streamsFilterd.isNotEmpty) {
       final firstStream = homeGetxController.streamsFilterd.first;
       homeGetxController.changeSelectedStreamName(firstStream.name ?? '');
-      final url = streamPlaybackUrl(firstStream);
-      _playStream(url, firstStream.name ?? '');
+      final url = streamPlaybackUrl(firstStream, preferWebHls: kIsWeb);
+      _playStream(url, firstStream.name ?? '', stream: firstStream);
     }
   }
 
@@ -276,6 +279,7 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
                           key: ValueKey(_webStreamUrl),
                           url: streamUrlWithDeviceId(_webStreamUrl!),
                           title: _webStreamName ?? 'Stream Live',
+                          isLive: true,
                         )
                       : _betterPlayerController != null
                           ? BetterPlayer(
@@ -626,7 +630,9 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
                                               homeGetxController
                                                       .streamsFilterd[index]
                                                       .name ??
-                                                  '');
+                                                  '',
+                                              stream: homeGetxController
+                                                  .streamsFilterd[index]);
                                         },
                                         child: Row(
                                           mainAxisAlignment:
@@ -649,25 +655,64 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
                                               ],
                                             ),
                                             SizedBox(
-                                              width: 100,
-                                              child: Text(
-                                                homeGetxController
-                                                        .streamsFilterd[index]
-                                                        .name ??
-                                                    'Name',
-                                                textAlign: TextAlign.end,
-                                                style: AppStyles().font12(
-                                                  color: AppColors.whiteColor,
-                                                  fontWeight: homeGetxController
-                                                              .selectedStreamName
-                                                              .value ==
-                                                          homeGetxController
+                                              width: 142,
+                                              child: Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: Text(
+                                                      homeGetxController
                                                               .streamsFilterd[
                                                                   index]
-                                                              .name
-                                                      ? FontWeight.w400
-                                                      : FontWeight.w300,
-                                                ),
+                                                              .name ??
+                                                          'Name',
+                                                      textAlign: TextAlign.end,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: AppStyles().font12(
+                                                        color: AppColors
+                                                            .whiteColor,
+                                                        fontWeight: homeGetxController
+                                                                    .selectedStreamName
+                                                                    .value ==
+                                                                homeGetxController
+                                                                    .streamsFilterd[
+                                                                        index]
+                                                                    .name
+                                                            ? FontWeight.w400
+                                                            : FontWeight.w300,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  IconButton(
+                                                    tooltip: 'مشاركة القناة',
+                                                    visualDensity:
+                                                        VisualDensity.compact,
+                                                    color: AppColors.whiteColor,
+                                                    iconSize: 18,
+                                                    onPressed: homeGetxController
+                                                                .streamsFilterd[
+                                                                    index]
+                                                                .streamId ==
+                                                            null
+                                                        ? null
+                                                        : () {
+                                                            final stream =
+                                                                homeGetxController
+                                                                        .streamsFilterd[
+                                                                    index];
+                                                            shareAppRoute(
+                                                              route: liveRoute(
+                                                                  stream),
+                                                              title:
+                                                                  stream.name ??
+                                                                      'قناة',
+                                                              context: context,
+                                                            );
+                                                          },
+                                                    icon: const Icon(
+                                                        Icons.share_rounded),
+                                                  ),
+                                                ],
                                               ),
                                             ),
                                           ],
@@ -826,12 +871,19 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
 
   String _buildStreamUrl({required int index}) {
     final stream = homeGetxController.streamsFilterd[index];
-    return streamPlaybackUrl(stream);
+    return streamPlaybackUrl(stream, preferWebHls: kIsWeb);
   }
 
-  void _playStream(String url, String name) async {
-    if (SharedPrefController().name.isEmpty) {
-      _handleSessionExpired();
+  void _playStream(String url, String name, {StreamModel? stream}) async {
+    final canPlay = await ensurePlaybackAccess(
+      type: 'live',
+      url: url,
+      title: name,
+      contentId: stream?.streamId,
+      extension: kIsWeb ? 'm3u8' : 'ts',
+      directSource: stream?.directSource,
+    );
+    if (!canPlay) {
       return;
     }
 
@@ -898,6 +950,7 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
           ),
           betterPlayerDataSource: dataSource,
         );
+        await _betterPlayerController?.setVolume(1.0);
         _betterPlayerController?.addEventsListener((event) async {
           print(
               '========================================event 2 ${event.betterPlayerEventType}');
@@ -941,23 +994,6 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
     }
   }
 
-  void _handleSessionExpired() {
-    SharedPrefController().clear();
-    DatabaseHelper.instance.clearDatabase();
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      try {
-        Get.offAll(() => const SplashScreen());
-        showMeesage(
-          title: 'انتهت الجلسة',
-          isError: true,
-        );
-      } catch (_) {}
-    });
-
-    _betterPlayerController?.pause();
-  }
-
   void _toggleControlsVisibility() {
     setState(() {
       _showPlayPauseArrow = !_showPlayPauseArrow;
@@ -984,7 +1020,10 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
               homeGetxController.streamsFilterd[_focusedIndex].name ?? '');
           final String url = _buildStreamUrl(index: _focusedIndex);
           _playStream(
-              url, homeGetxController.streamsFilterd[_focusedIndex].name ?? '');
+            url,
+            homeGetxController.streamsFilterd[_focusedIndex].name ?? '',
+            stream: homeGetxController.streamsFilterd[_focusedIndex],
+          );
         }
       } else if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
         if (!_showFocusIndex) {
@@ -998,7 +1037,10 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
               homeGetxController.streamsFilterd[_focusedIndex].name ?? '');
           final String url = _buildStreamUrl(index: _focusedIndex);
           _playStream(
-              url, homeGetxController.streamsFilterd[_focusedIndex].name ?? '');
+            url,
+            homeGetxController.streamsFilterd[_focusedIndex].name ?? '',
+            stream: homeGetxController.streamsFilterd[_focusedIndex],
+          );
         }
       } else if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
         if (!_showFocusIndex) {
@@ -1013,7 +1055,10 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
               homeGetxController.streamsFilterd[_focusedIndex].name ?? '');
           final String url = _buildStreamUrl(index: _focusedIndex);
           _playStream(
-              url, homeGetxController.streamsFilterd[_focusedIndex].name ?? '');
+            url,
+            homeGetxController.streamsFilterd[_focusedIndex].name ?? '',
+            stream: homeGetxController.streamsFilterd[_focusedIndex],
+          );
         }
       } else if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
         if (!_showMenu) {

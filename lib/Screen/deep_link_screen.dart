@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:iptv/Screen/SplashScreen.dart';
@@ -11,16 +12,19 @@ import 'package:iptv/model/stream_series_model.dart';
 import 'package:iptv/shared_preferences/shared_pref_controller.dart';
 import 'package:iptv/utils/circal_animated.dart';
 import 'package:iptv/utils/deep_link_redirect.dart';
+import 'package:iptv/utils/playback_access.dart';
 import 'package:iptv/utils/stream_url_builder.dart';
 
 class DeepLinkScreen extends StatefulWidget {
   final String type;
   final String id;
+  final String? episodeId;
 
   const DeepLinkScreen({
     super.key,
     required this.type,
     required this.id,
+    this.episodeId,
   });
 
   @override
@@ -37,8 +41,7 @@ class _DeepLinkScreenState extends State<DeepLinkScreen> {
   }
 
   Future<Widget> _resolveTarget() async {
-    if (SharedPrefController().name.isEmpty ||
-        SharedPrefController().password.isEmpty) {
+    if (!hasPlaybackSession()) {
       await saveCurrentRouteAsPending();
       return const SplashScreen();
     }
@@ -64,7 +67,7 @@ class _DeepLinkScreenState extends State<DeepLinkScreen> {
           controller.changeSelectedCategoryIndex(categoryIndex);
           controller.filterStreams(load: false);
         }
-        final url = streamPlaybackUrl(selectedStream);
+        final url = streamPlaybackUrl(selectedStream, preferWebHls: kIsWeb);
         SharedPrefController().updateLastUrl(lastUrl: url);
         SharedPrefController()
             .updateStreamName(streamName: selectedStream.name ?? '');
@@ -91,12 +94,17 @@ class _DeepLinkScreenState extends State<DeepLinkScreen> {
         }
         final series = seriesArg ?? _findSeries(controller.seriesStreams);
         if (streamArg != null) {
-          return MovieDetailsScreen(streamModel: streamArg, isMovie: false);
+          return MovieDetailsScreen(
+            streamModel: streamArg,
+            isMovie: false,
+            initialEpisodeId: widget.episodeId,
+          );
         }
         if (series == null) break;
         return MovieDetailsScreen(
           streamModel: _seriesToStream(series),
           isMovie: false,
+          initialEpisodeId: widget.episodeId,
         );
     }
 

@@ -15,9 +15,9 @@ import 'package:iptv/model/edu_course_model.dart';
 import 'package:iptv/model/edu_lesson_model.dart';
 import 'package:iptv/model/edu_level_model.dart';
 import 'package:iptv/model/edu_unit_model.dart';
-import 'package:iptv/shared_preferences/shared_pref_controller.dart';
 import 'package:iptv/utils/circal_animated.dart';
 import 'package:iptv/utils/deep_link_redirect.dart';
+import 'package:iptv/utils/playback_access.dart';
 
 class EduDeepLinkScreen extends StatefulWidget {
   final String type;
@@ -43,8 +43,7 @@ class _EduDeepLinkScreenState extends State<EduDeepLinkScreen> {
   }
 
   Future<Widget> _resolveTarget() async {
-    if (SharedPrefController().name.isEmpty ||
-        SharedPrefController().password.isEmpty) {
+    if (!hasPlaybackSession()) {
       await saveCurrentRouteAsPending();
       return const SplashScreen();
     }

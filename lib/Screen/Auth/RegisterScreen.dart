@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:iptv/Screen/HomeScreen.dart';
 import 'package:iptv/Screen/Auth/LoginScreen.dart';
 import 'package:iptv/api/api_controller/api_controller.dart';
 import 'package:iptv/app_material/app_colors.dart';
@@ -11,6 +10,8 @@ import 'package:iptv/app_material/app_styles.dart';
 import 'package:iptv/model/profile_model.dart';
 import 'package:iptv/shared_preferences/shared_pref_controller.dart';
 import 'package:iptv/utils/app_helper.dart';
+import 'package:iptv/utils/deep_link_redirect.dart';
+import 'package:iptv/utils/playback_access.dart';
 import '../../Widget/button_widget.dart';
 import '../../Widget/textFiled_widget.dart';
 import 'package:country_code_picker/country_code_picker.dart'; // أضف هذه السطر
@@ -122,6 +123,7 @@ class _RegisterScreenState extends State<RegisterScreen> with AppHelper {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
+                const PendingPlaybackNotice(),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.start,
@@ -382,7 +384,7 @@ class _RegisterScreenState extends State<RegisterScreen> with AppHelper {
       if (profileModel != null) {
         await SharedPrefController()
             .saveUserData(profileModel: profileModel, isLogined: true);
-        Get.offAll(() => const HomeScreen());
+        await openPendingRouteOrHome();
       }
       setState(() {
         isClicked = false;

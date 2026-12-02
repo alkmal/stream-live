@@ -15,6 +15,9 @@ import 'package:iptv/database/database_helper.dart';
 import 'package:iptv/model/series_details_model.dart';
 import 'package:iptv/shared_preferences/shared_pref_controller.dart';
 import 'package:iptv/utils/app_helper.dart';
+import 'package:iptv/utils/friendly_routes.dart';
+import 'package:iptv/utils/playback_access.dart';
+import 'package:iptv/utils/share_content.dart';
 import 'package:iptv/utils/stream_url_builder.dart';
 import 'package:shimmer/shimmer.dart';
 import 'package:path_provider/path_provider.dart';
@@ -28,6 +31,8 @@ class SeriesDetailsWidget extends StatefulWidget {
   final String? cast;
   final String? genre;
   final String? backdropPath;
+  final int? seriesId;
+  final String? initialEpisodeId;
   const SeriesDetailsWidget({
     super.key,
     required this.name,
@@ -37,6 +42,8 @@ class SeriesDetailsWidget extends StatefulWidget {
     this.cast,
     this.genre,
     this.backdropPath,
+    this.seriesId,
+    this.initialEpisodeId,
   });
 
   @override
@@ -45,6 +52,54 @@ class SeriesDetailsWidget extends StatefulWidget {
 
 class _SeriesDetailsWidgetState extends State<SeriesDetailsWidget>
     with AppHelper {
+  bool _didAutoOpenEpisode = false;
+
+  Future<void> _playEpisode(
+    Counts episode,
+    int index,
+    List<Counts> episodes,
+  ) async {
+    final episodeId = episode.id?.toString() ?? '';
+    final episodeTitle = (episode.title?.toString().trim().isNotEmpty ?? false)
+        ? episode.title.toString()
+        : 'الحلقة ${index + 1}';
+    final extension =
+        (episode.containerExtension?.toString().trim().isNotEmpty ?? false)
+            ? episode.containerExtension.toString()
+            : 'mp4';
+    final directSource = directPlaybackUrl(episode.directSource);
+    final url = directSource.isNotEmpty
+        ? directSource
+        : contentPlaybackUrl(
+            contentId: episodeId,
+            type: 'series',
+            extension: extension,
+          );
+
+    if (!await ensurePlaybackAccess(
+      type: 'series',
+      url: url,
+      title: episodeTitle,
+      contentId: episodeId,
+      extension: extension,
+      directSource: episode.directSource?.toString(),
+      episodes: episodes,
+    )) {
+      return;
+    }
+
+    final homeGetxController = Get.find<HomeGetxController>();
+    homeGetxController.changeSelectedSeriesEpisodesIndex(index);
+    await Get.to(
+      () => PlayerScreen(
+        videoUrl: url,
+        episodes: episodes,
+        title: episodeTitle,
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
   String _safeText(dynamic value, [String fallback = '']) {
     final text = value?.toString().trim() ?? '';
     return text.isEmpty ? fallback : text;
@@ -267,14 +322,43 @@ class _SeriesDetailsWidgetState extends State<SeriesDetailsWidget>
                       final bNumber = int.tryParse(b.key) ?? 0;
                       return aNumber.compareTo(bNumber);
                     });
+                    final requestedSeasonIndex =
+                        widget.initialEpisodeId == null || _didAutoOpenEpisode
+                            ? -1
+                            : seasonEntries.indexWhere((entry) => entry.value
+                                .any((episode) =>
+                                    episode.id?.toString() ==
+                                    widget.initialEpisodeId));
                     final int selectedSeasonIndex = seasonEntries.isEmpty
                         ? 0
-                        : homeGetxController.selectedSeriesSesonIndex.value
-                            .clamp(0, seasonEntries.length - 1)
-                            .toInt();
+                        : requestedSeasonIndex >= 0
+                            ? requestedSeasonIndex
+                            : homeGetxController.selectedSeriesSesonIndex.value
+                                .clamp(0, seasonEntries.length - 1)
+                                .toInt();
                     final List<Counts> currentEpisodes = seasonEntries.isEmpty
                         ? <Counts>[]
                         : seasonEntries[selectedSeasonIndex].value;
+                    final requestedEpisodeIndex =
+                        widget.initialEpisodeId == null
+                            ? -1
+                            : currentEpisodes.indexWhere(
+                                (episode) =>
+                                    episode.id?.toString() ==
+                                    widget.initialEpisodeId,
+                              );
+                    if (!_didAutoOpenEpisode && requestedEpisodeIndex >= 0) {
+                      _didAutoOpenEpisode = true;
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) {
+                          _playEpisode(
+                            currentEpisodes[requestedEpisodeIndex],
+                            requestedEpisodeIndex,
+                            currentEpisodes,
+                          );
+                        }
+                      });
+                    }
                     if (homeGetxController.selectedSeriesSesonIndex.value !=
                         selectedSeasonIndex) {
                       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -505,62 +589,11 @@ class _SeriesDetailsWidgetState extends State<SeriesDetailsWidget>
                                                       !downloadController
                                                           .isVideoDownloaded(
                                                               videoTitle))
-                                                  ? () async {
-                                                      if (SharedPrefController()
-                                                          .name
-                                                          .isEmpty) {
-                                                        SharedPrefController()
-                                                            .clear();
-                                                        if (!kIsWeb) {
-                                                          DatabaseHelper
-                                                              .instance
-                                                              .clearDatabase();
-                                                        }
-                                                        Future.delayed(
-                                                          const Duration(
-                                                              milliseconds: 1),
-                                                          () {
-                                                            Get.offAll(() =>
-                                                                const SplashScreen());
-                                                            showMeesage(
-                                                              title:
-                                                                  'انتهت الجلسة',
-                                                              // subTitle:
-                                                              //     'تم انتهاء الجلسة الخاصة بك',
-                                                              isError: true,
-                                                            );
-                                                          },
-                                                        );
-                                                        return;
-                                                      }
-                                                      homeGetxController
-                                                          .changeSelectedSeriesEpisodesIndex(
-                                                              index);
-                                                      final directSource =
-                                                          episode.directSource
-                                                                  ?.toString()
-                                                                  .trim() ??
-                                                              '';
-                                                      final url = directSource
-                                                              .isNotEmpty
-                                                          ? directSource
-                                                          : contentPlaybackUrl(
-                                                              contentId:
-                                                                  episodeId,
-                                                              type: 'series',
-                                                              extension:
-                                                                  containerExtension,
-                                                            );
-                                                      await Get.to(() =>
-                                                          PlayerScreen(
-                                                            // () => VlcPlayerScreen(
-                                                            videoUrl: url,
-                                                            episodes:
-                                                                currentEpisodes,
-                                                            title: videoTitle,
-                                                          ));
-                                                      setState(() {});
-                                                    }
+                                                  ? () => _playEpisode(
+                                                        episode,
+                                                        index,
+                                                        currentEpisodes,
+                                                      )
                                                   : () async {
                                                       String filePath =
                                                           await getLocalFilePath(
@@ -792,11 +825,11 @@ class _SeriesDetailsWidgetState extends State<SeriesDetailsWidget>
                                                                 .changeSelectedSeriesEpisodesIndex(
                                                                     index);
 
-                                                            final directSource = episode
-                                                                    .directSource
-                                                                    ?.toString()
-                                                                    .trim() ??
-                                                                '';
+                                                            final directSource =
+                                                                directPlaybackUrl(
+                                                              episode
+                                                                  .directSource,
+                                                            );
                                                             final url = directSource
                                                                     .isNotEmpty
                                                                 ? directSource
@@ -897,6 +930,28 @@ class _SeriesDetailsWidgetState extends State<SeriesDetailsWidget>
                                                 return const SizedBox();
                                               }
                                             }),
+                                          IconButton(
+                                            tooltip: 'مشاركة الحلقة',
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            onPressed: widget.seriesId ==
+                                                        null ||
+                                                    episodeId.isEmpty
+                                                ? null
+                                                : () => shareAppRoute(
+                                                      route: seriesEpisodeRoute(
+                                                        widget.seriesId,
+                                                        episodeId,
+                                                        videoTitle,
+                                                      ),
+                                                      title: videoTitle,
+                                                      context: context,
+                                                    ),
+                                            icon: const Icon(
+                                              Icons.share_rounded,
+                                              size: 20,
+                                            ),
+                                          ),
                                         ],
                                       ),
                                     );

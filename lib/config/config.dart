@@ -111,10 +111,15 @@ void navigate({required bool isTest}) async {
   final operatorType = kIsWeb ? 'private' : _platformType(isTest: isTest);
   if (operatorType != SharedPrefController().typeOperator) {
     final pendingRoute = SharedPrefController().pendingRoute;
+    final pendingPlayback = SharedPrefController().pendingPlayback;
     await SharedPrefController().clear();
     if (pendingRoute != null && pendingRoute.isNotEmpty) {
       await SharedPrefController()
           .updatePendingRoute(pendingRoute: pendingRoute);
+    }
+    if (pendingPlayback != null && pendingPlayback.isNotEmpty) {
+      await SharedPrefController()
+          .updatePendingPlayback(playback: pendingPlayback);
     }
     if (!kIsWeb) {
       await DatabaseHelper.instance.clearDatabase();

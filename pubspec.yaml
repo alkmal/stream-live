@@ -72,6 +72,7 @@ dependencies:
 #  flutter_vlc_player: ^7.4.2
   youtube_player_flutter: ^9.1.1
   cached_network_image: ^3.4.1
+  share_plus: ^11.1.0
   percent_indicator: ^4.2.3
   youtube_player_iframe: 6.0.4
   

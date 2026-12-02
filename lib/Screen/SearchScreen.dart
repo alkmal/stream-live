@@ -269,7 +269,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 return;
               }
 
-              final url = streamPlaybackUrl(item);
+              final url = streamPlaybackUrl(item, preferWebHls: kIsWeb);
 
               Get.to(() => LiveScreen(
                     url: url,
