@@ -252,10 +252,12 @@ class _SearchScreenState extends State<SearchScreen> {
         return InkWell(
           onTap: () {
             if (selectedType != 0) {
-              Get.to(() => MovieDetailsScreen(
-                    streamModel: item,
-                    isMovie: selectedType == 1,
-                  ));
+              Get.toNamed(
+                selectedType == 1
+                    ? movieRoute(item)
+                    : seriesRouteFromStream(item),
+                arguments: item,
+              );
             } else {
               homeGetxController.changeSelectedStreamName(item.name ?? '');
               homeGetxController.changeSelectedCategoryIndex(

@@ -4,9 +4,12 @@ import 'package:get/get.dart';
 import 'package:iptv/Screen/SplashScreen.dart';
 import 'package:iptv/Screen/bn_screens/live_screen.dart';
 import 'package:iptv/Screen/movie_screen/movie_details_screen.dart';
+import 'package:iptv/Screen/player_screen/player_screen.dart';
+import 'package:iptv/api/api_controller/api_controller.dart';
 import 'package:iptv/app_material/app_colors.dart';
 import 'package:iptv/app_material/app_styles.dart';
 import 'package:iptv/controller/home_getx_controller.dart';
+import 'package:iptv/model/series_details_model.dart';
 import 'package:iptv/model/stream_model.dart';
 import 'package:iptv/model/stream_series_model.dart';
 import 'package:iptv/shared_preferences/shared_pref_controller.dart';
@@ -83,6 +86,21 @@ class _DeepLinkScreenState extends State<DeepLinkScreen> {
         if (selectedStream == null) break;
         return MovieDetailsScreen(streamModel: selectedStream, isMovie: true);
 
+      case 'moviePlayer':
+        final stream =
+            Get.arguments is StreamModel ? Get.arguments as StreamModel : null;
+        if (stream == null) {
+          await _ensureMoviesLoaded(controller);
+        }
+        final selectedStream = stream ?? _findStream(controller.movieStreams);
+        if (selectedStream == null) break;
+        final movieUrl = streamPlaybackUrl(selectedStream);
+        if (movieUrl.isEmpty) break;
+        return PlayerScreen(
+          videoUrl: movieUrl,
+          title: selectedStream.name ?? 'فيلم',
+        );
+
       case 'series':
         final streamArg =
             Get.arguments is StreamModel ? Get.arguments as StreamModel : null;
@@ -106,6 +124,72 @@ class _DeepLinkScreenState extends State<DeepLinkScreen> {
           isMovie: false,
           initialEpisodeId: widget.episodeId,
         );
+
+      case 'episode':
+        final arguments = Get.arguments;
+        if (arguments is Map) {
+          final url = arguments['videoUrl']?.toString() ?? '';
+          final title = arguments['title']?.toString() ?? 'حلقة';
+          final rawEpisodes = arguments['episodes'];
+          final episodes = rawEpisodes is List
+              ? rawEpisodes.whereType<Counts>().toList()
+              : <Counts>[];
+          final selectedIndex =
+              int.tryParse(arguments['selectedIndex']?.toString() ?? '') ?? 0;
+          if (url.isNotEmpty) {
+            controller.changeSelectedSeriesEpisodesIndex(selectedIndex);
+            return PlayerScreen(
+              videoUrl: url,
+              title: title,
+              episodes: episodes,
+            seriesId: widget.id,
+            );
+          }
+        }
+
+        final details = await ApiController()
+            .getMovieDetails(id: widget.id, isMovie: false);
+        final seriesDetails = details?.seriesDetails;
+        final seasons = seriesDetails?.episodes?.countsBySeason;
+        if (seasons == null || seasons.isEmpty || widget.episodeId == null) {
+          break;
+        }
+
+        for (final entry in seasons.entries) {
+          final episodeIndex = entry.value.indexWhere(
+            (episode) => episode.id?.toString() == widget.episodeId,
+          );
+          if (episodeIndex < 0) continue;
+
+          final episode = entry.value[episodeIndex];
+          final episodeTitle =
+              episode.title?.toString().trim().isNotEmpty == true
+                  ? episode.title.toString()
+                  : 'الحلقة ${episode.episodeNum ?? episodeIndex + 1}';
+          final extension =
+              episode.containerExtension?.toString().trim().isNotEmpty == true
+                  ? episode.containerExtension.toString()
+                  : 'mp4';
+          final directSource = directPlaybackUrl(episode.directSource);
+          final episodeUrl = directSource.isNotEmpty
+              ? directSource
+              : contentPlaybackUrl(
+                  contentId: episode.id,
+                  type: 'series',
+                  extension: extension,
+                );
+          if (episodeUrl.isEmpty) break;
+
+          final seasonIndex = seasons.keys.toList().indexOf(entry.key);
+          controller.changeSelectedSeriesSesonIndex(seasonIndex);
+          controller.changeSelectedSeriesEpisodesIndex(episodeIndex);
+          return PlayerScreen(
+            videoUrl: episodeUrl,
+            title: episodeTitle,
+            episodes: entry.value,
+            seriesId: widget.id,
+          );
+        }
     }
 
     return _NotFoundScreen(type: widget.type);

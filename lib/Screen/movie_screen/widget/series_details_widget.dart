@@ -90,12 +90,14 @@ class _SeriesDetailsWidgetState extends State<SeriesDetailsWidget>
 
     final homeGetxController = Get.find<HomeGetxController>();
     homeGetxController.changeSelectedSeriesEpisodesIndex(index);
-    await Get.to(
-      () => PlayerScreen(
-        videoUrl: url,
-        episodes: episodes,
-        title: episodeTitle,
-      ),
+    await Get.toNamed(
+      seriesEpisodeRoute(widget.seriesId, episodeId, episodeTitle),
+      arguments: <String, dynamic>{
+        'videoUrl': url,
+        'title': episodeTitle,
+        'episodes': episodes,
+        'selectedIndex': index,
+      },
     );
     if (mounted) setState(() {});
   }

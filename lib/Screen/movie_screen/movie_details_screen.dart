@@ -133,17 +133,10 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen>
                         return;
                       }
                       // await Get.to(() => PlayerScreen(
-                      await Get.to(() =>
-                          // Platform.isAndroid
-                          //     ? PlayerScreen(
-                          //         videoUrl: url,
-                          //         title: widget.streamModel.name ?? '')
-                          //     :
-                          PlayerScreen(
-                            // VlcPlayerScreen(
-                            videoUrl: url,
-                            title: widget.streamModel.name ?? '',
-                          ));
+                      await Get.toNamed(
+                        moviePlaybackRoute(widget.streamModel),
+                        arguments: widget.streamModel,
+                      );
 
                       Future.delayed(
                         const Duration(seconds: 1),

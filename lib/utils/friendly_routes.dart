@@ -20,6 +20,9 @@ String liveRoute(StreamModel stream) =>
 String movieRoute(StreamModel stream) =>
     '/movie/${stream.streamId}/${routeSlug(stream.name)}';
 
+String moviePlaybackRoute(StreamModel stream) =>
+    '/watch/movie/${stream.streamId}/${routeSlug(stream.name)}';
+
 String seriesRoute(StreamSeriesModel stream) =>
     '/series/${stream.streamId}/${routeSlug(stream.name)}';
 

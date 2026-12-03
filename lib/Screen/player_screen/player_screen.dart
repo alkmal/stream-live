@@ -14,10 +14,12 @@ import 'package:iptv/app_material/app_styles.dart';
 import 'package:iptv/database/database_helper.dart';
 import 'package:iptv/model/series_details_model.dart';
 import 'package:iptv/utils/app_helper.dart';
+import 'package:iptv/utils/friendly_routes.dart';
 
 class PlayerScreen extends StatefulWidget {
   final String videoUrl;
   final String title;
+  final String? seriesId;
   // final String mainTitle;
   final List<Counts>? episodes;
 
@@ -25,6 +27,7 @@ class PlayerScreen extends StatefulWidget {
     super.key,
     required this.videoUrl,
     required this.title,
+    this.seriesId,
     // required this.mainTitle,
     this.episodes,
   });
@@ -135,8 +138,25 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
     }
   }
 
-  void _playEpisode(String url, String newTitle) async {
+  void _playEpisode(String url, String newTitle, {Counts? episode}) async {
     if (kIsWeb) {
+      final episodeId = episode?.id?.toString() ?? '';
+      if (widget.seriesId != null && episodeId.isNotEmpty) {
+        final selectedIndex = widget.episodes?.indexWhere(
+              (item) => item.id?.toString() == episodeId,
+            ) ??
+            0;
+        Get.offNamed(
+          seriesEpisodeRoute(widget.seriesId, episodeId, newTitle),
+          arguments: <String, dynamic>{
+            'videoUrl': url,
+            'title': newTitle,
+            'episodes': widget.episodes ?? <Counts>[],
+            'selectedIndex': selectedIndex < 0 ? 0 : selectedIndex,
+          },
+        );
+        return;
+      }
       setState(() {
         title = newTitle;
         _webVideoUrl = url;
@@ -229,21 +249,23 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
                 url: _webVideoUrl,
                 title: title,
                 isLive: false,
+                showMuteFullscreenControls: false,
               ),
             ),
             PositionedDirectional(
-              top: 24,
-              start: 24,
+              top: 12,
+              start: 12,
               child: SafeArea(
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    CircleAvatar(
-                      backgroundColor: AppColors.whiteColor.withAlpha(235),
+                    Material(
+                      color: Colors.black.withValues(alpha: .68),
+                      shape: const CircleBorder(),
                       child: IconButton(
                         tooltip: 'رجوع',
                         icon: const Icon(Icons.arrow_back,
-                            color: AppColors.blackColor),
+                            color: AppColors.whiteColor),
                         onPressed: () {
                           if (Navigator.of(context).canPop()) {
                             Get.back();
@@ -256,7 +278,9 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
                     const SizedBox(width: 12),
                     ConstrainedBox(
                       constraints: BoxConstraints(
-                        maxWidth: MediaQuery.of(context).size.width * 0.62,
+                        maxWidth: screenSize.width < 620
+                            ? screenSize.width * (hasEpisodes ? .42 : .62)
+                            : screenSize.width * .62,
                       ),
                       child: Text(
                         title,
@@ -272,9 +296,9 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
               ),
             ),
             if (hasEpisodes)
-              Positioned(
-                right: 20,
-                bottom: 20,
+              PositionedDirectional(
+                end: 12,
+                top: 12,
                 child: Material(
                   color: const Color(0xCC10141C),
                   borderRadius: BorderRadius.circular(14),
@@ -407,6 +431,7 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
                                 onTap: () => _playEpisode(
                                   _episodeUrl(episode),
                                   episodeTitle,
+                                  episode: episode,
                                 ),
                               ),
                             );
@@ -433,18 +458,19 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
                 child: BetterPlayer(controller: _controller!),
               ),
             ),
-            Positioned(
-              top: 40,
-              left: 16,
+            PositionedDirectional(
+              top: 12,
+              start: 12,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  CircleAvatar(
-                    backgroundColor: AppColors.whiteColor.withAlpha(235),
+                  Material(
+                    color: Colors.black.withValues(alpha: .68),
+                    shape: const CircleBorder(),
                     child: IconButton(
                       tooltip: 'رجوع',
                       icon: const Icon(Icons.arrow_back,
-                          color: AppColors.blackColor),
+                          color: AppColors.whiteColor),
                       onPressed: () {
                         if (Navigator.of(context).canPop()) {
                           Get.back();
@@ -473,15 +499,37 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
               ),
             ),
             if (widget.episodes != null && widget.episodes!.isNotEmpty)
-              Positioned(
-                top: 40,
-                right: 16,
-                child: IconButton(
-                  icon: Icon(
-                    _showEpisodes ? Icons.close : Icons.list,
-                    color: Colors.white,
+              PositionedDirectional(
+                top: 12,
+                end: 12,
+                child: Material(
+                  color: const Color(0xCC10141C),
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: _toggleEpisodes,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 11),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _showEpisodes
+                                ? Icons.close_rounded
+                                : Icons.video_library_outlined,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          const Text('الحلقات',
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600)),
+                        ],
+                      ),
+                    ),
                   ),
-                  onPressed: _toggleEpisodes,
                 ),
               ),
             if (_showEpisodes &&
@@ -550,7 +598,8 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
                                 ),
                                 onTap: () {
                                   _playEpisode(_episodeUrl(ep),
-                                      ep.title?.toString() ?? '');
+                                      ep.title?.toString() ?? '',
+                                      episode: ep);
                                 },
                               ),
                             );

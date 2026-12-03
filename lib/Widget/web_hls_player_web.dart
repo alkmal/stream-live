@@ -10,12 +10,14 @@ class WebHlsPlayer extends StatefulWidget {
   final String url;
   final String title;
   final bool? isLive;
+  final bool showMuteFullscreenControls;
 
   const WebHlsPlayer({
     super.key,
     required this.url,
     required this.title,
     this.isLive,
+    this.showMuteFullscreenControls = true,
   });
 
   @override
@@ -137,8 +139,10 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
           html.document.documentElement?.requestFullscreen();
         }
       });
-      playerActions.children.addAll([soundButton, fullscreenButton]);
-      wrapper.children.add(playerActions);
+      if (widget.showMuteFullscreenControls) {
+        playerActions.children.addAll([soundButton, fullscreenButton]);
+        wrapper.children.add(playerActions);
+      }
 
       final message = html.DivElement()
         ..id = '$_elementId-message'

@@ -11,6 +11,7 @@ import 'package:iptv/controller/home_getx_controller.dart';
 import 'package:iptv/model/contact_model.dart';
 import 'package:iptv/utils/app_helper.dart';
 import 'package:iptv/utils/circal_animated.dart';
+import 'package:iptv/utils/friendly_routes.dart';
 import 'package:shimmer/shimmer.dart';
 
 class MovieScreen extends StatefulWidget {
@@ -215,13 +216,9 @@ class _MovieScreenState extends State<MovieScreen> with ApiHelper, AppHelper {
                           onTap: () {
                             final stream =
                                 homeGetxController.movieStreamsFilterd[index];
-                            Get.to(
-                              () => MovieDetailsScreen(
-                                streamModel: stream,
-                                isMovie: true,
-                              ),
-                              duration: const Duration(milliseconds: 500),
-                              curve: Curves.easeIn,
+                            Get.toNamed(
+                              movieRoute(stream),
+                              arguments: stream,
                             );
                           },
                           child: Container(

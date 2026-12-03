@@ -604,6 +604,18 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
                                           }
                                         },
                                         onTap: () async {
+                                          final selectedStream =
+                                              homeGetxController
+                                                  .streamsFilterd[index];
+                                          if (kIsWeb &&
+                                              selectedStream.streamId != null) {
+                                            Get.offNamed(
+                                              liveRoute(selectedStream),
+                                              arguments: selectedStream,
+                                            );
+                                            return;
+                                          }
+
                                           _isRetrying = false;
                                           setState(() {
                                             _errorText = '';
@@ -619,20 +631,12 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
 
                                           homeGetxController
                                               .changeSelectedStreamName(
-                                                  homeGetxController
-                                                          .streamsFilterd[index]
-                                                          .name ??
-                                                      '');
+                                                  selectedStream.name ?? '');
                                           final String url =
                                               _buildStreamUrl(index: index);
                                           _playStream(
-                                              url,
-                                              homeGetxController
-                                                      .streamsFilterd[index]
-                                                      .name ??
-                                                  '',
-                                              stream: homeGetxController
-                                                  .streamsFilterd[index]);
+                                              url, selectedStream.name ?? '',
+                                              stream: selectedStream);
                                         },
                                         child: Row(
                                           mainAxisAlignment:
@@ -781,16 +785,16 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
               ),
             ),
             PositionedDirectional(
-              top: 10,
-              end: 10,
+              top: 12,
+              start: 12,
               child: SafeArea(
                 child: CircleAvatar(
-                  backgroundColor: AppColors.whiteColor.withAlpha(235),
+                  backgroundColor: Colors.black.withValues(alpha: .68),
                   child: IconButton(
                     tooltip: 'رجوع',
                     icon: const Icon(
                       Icons.arrow_back,
-                      color: Colors.black,
+                      color: AppColors.whiteColor,
                     ),
                     onPressed: () {
                       if (Navigator.of(context).canPop()) {
