@@ -187,6 +187,7 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
   var waitingTimer = null;
   var recoveryTimer = null;
   var recoveryAttempts = 0;
+  var waitingForUserGesture = false;
 
   // إيقاف أي مشغل فيديو آخر فوراً لمنع التداخل الصوتي تماماً
   try {
@@ -234,13 +235,70 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
     };
   }
 
-  function showAudioStartPrompt() {
+  function showAudioStartPrompt(video) {
     var box = document.getElementById(messageId);
     if (!box) return;
+    waitingForUserGesture = true;
     box.style.display = 'flex';
-    box.style.background = 'rgba(0, 0, 0, 0.28)';
-    box.style.pointerEvents = 'none';
-    box.innerHTML = '<div style="font-weight:700;font-size:16px;">اضغط تشغيل لبدء القناة بالصوت</div>';
+    box.style.background = 'rgba(0, 0, 0, 0.48)';
+    box.style.pointerEvents = 'auto';
+    box.innerHTML = '';
+
+    var prompt = document.createElement('div');
+    prompt.style.display = 'flex';
+    prompt.style.flexDirection = 'column';
+    prompt.style.alignItems = 'center';
+    prompt.style.gap = '14px';
+
+    var label = document.createElement('div');
+    label.textContent = 'اضغط تشغيل لبدء القناة بالصوت';
+    label.style.fontWeight = '700';
+    label.style.fontSize = '16px';
+
+    var playButton = document.createElement('button');
+    playButton.type = 'button';
+    playButton.textContent = '▶ تشغيل البث';
+    playButton.setAttribute('aria-label', 'تشغيل البث بالصوت');
+    playButton.style.border = '0';
+    playButton.style.borderRadius = '999px';
+    playButton.style.padding = '12px 22px';
+    playButton.style.background = '#2fa9dc';
+    playButton.style.color = '#fff';
+    playButton.style.fontFamily = 'Almarai, Arial, sans-serif';
+    playButton.style.fontSize = '16px';
+    playButton.style.fontWeight = '700';
+    playButton.style.cursor = 'pointer';
+    playButton.style.boxShadow = '0 4px 16px rgba(0,0,0,.35)';
+    playButton.addEventListener('click', function(event) {
+      event.stopPropagation();
+      playButton.disabled = true;
+      playButton.textContent = 'جار تشغيل القناة…';
+      video.muted = false;
+      video.volume = 1;
+      var playPromise = video.play();
+      if (playPromise && playPromise.then) {
+        playPromise.then(function() {
+          waitingForUserGesture = false;
+          clearWaitingTimer();
+          clearRecoveryTimer();
+          recoveryAttempts = 0;
+          setMessage('', false);
+          armWaitingTimer(video);
+        }).catch(function() {
+          waitingForUserGesture = true;
+          playButton.disabled = false;
+          playButton.textContent = 'إعادة محاولة التشغيل';
+          label.textContent = 'تعذّر بدء البث، اضغط لإعادة المحاولة';
+        });
+      } else {
+        waitingForUserGesture = false;
+        setMessage('', false);
+      }
+    });
+
+    prompt.appendChild(label);
+    prompt.appendChild(playButton);
+    box.appendChild(prompt);
   }
 
   function clearWaitingTimer() {
@@ -376,9 +434,10 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
     };
     video.oncanplay = function() {
       clearWaitingTimer();
-      setMessage('', false);
+      if (!waitingForUserGesture) setMessage('', false);
     };
     video.onplaying = function() {
+      waitingForUserGesture = false;
       clearWaitingTimer();
       clearRecoveryTimer();
       recoveryAttempts = 0;
@@ -423,8 +482,7 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
           playPromise.catch(function(err) {
             console.log('Autoplay with sound requires a user gesture:', err);
             video.muted = false;
-            video.controls = true;
-            showAudioStartPrompt();
+            showAudioStartPrompt(video);
           });
         }
         player.on(window.mpegts.Events.ERROR, function(type, detail, info) {
@@ -459,8 +517,7 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
           armWaitingTimer(video);
           video.play().catch(function(){
             video.muted = false;
-            video.controls = true;
-            showAudioStartPrompt();
+            showAudioStartPrompt(video);
           });
         });
         hls.on(window.Hls.Events.ERROR, function(event, data) {
@@ -492,7 +549,7 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
         var extensionlessLivePlay = video.play();
         if (extensionlessLivePlay && extensionlessLivePlay.catch) {
           extensionlessLivePlay.catch(function() {
-            showAudioStartPrompt();
+            showAudioStartPrompt(video);
           });
         }
       }
@@ -503,8 +560,7 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
     if (p && p.catch) {
       p.catch(function() {
         video.muted = false;
-        video.controls = true;
-        showAudioStartPrompt();
+        showAudioStartPrompt(video);
       });
     }
   }
