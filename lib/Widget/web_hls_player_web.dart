@@ -259,15 +259,29 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
 
   function scheduleRecovery(video, activePlayer, reason) {
     if (recoveryTimer) return;
-    if (recoveryAttempts >= 5) {
-      setMessage('تعذر تحميل البث المباشر حالياً', true);
+    var isConnectionLimit = reason === 'limit';
+    var maximumAttempts = isConnectionLimit ? 8 : 5;
+    if (recoveryAttempts >= maximumAttempts) {
+      setMessage(
+        isConnectionLimit
+          ? 'عدد الاتصالات المتزامنة مكتمل. أعد المحاولة بعد إغلاق البث على جهاز آخر.'
+          : 'تعذر تحميل البث المباشر حالياً',
+        true
+      );
       return;
     }
 
     recoveryAttempts++;
-    var delay = Math.min(1000 * Math.pow(2, recoveryAttempts - 1), 12000);
+    var delay = isConnectionLimit
+      ? 15000
+      : Math.min(1000 * Math.pow(2, recoveryAttempts - 1), 12000);
     console.warn('Recovering live stream:', reason, 'attempt', recoveryAttempts);
-    setMessage('انقطع الاتصال، جارٍ إعادة الاتصال بالبث المباشر…', false);
+    setMessage(
+      isConnectionLimit
+        ? 'عدد الاتصالات المتزامنة مكتمل، جارٍ انتظار توفر الاتصال…'
+        : 'انقطع الاتصال، جارٍ إعادة الاتصال بالبث المباشر…',
+      false
+    );
     recoveryTimer = window.setTimeout(function() {
       recoveryTimer = null;
       if (!video || !video.isConnected) return;
@@ -399,7 +413,8 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
           video.muted = false;
           player.on(window.mpegts.Events.ERROR, function(type, detail, info) {
             console.warn('mpegts error:', type, detail, info);
-            scheduleRecovery(video, player, 'mpegts');
+            var statusCode = Number(info && (info.statusCode || info.status || info.code) || 0);
+            scheduleRecovery(video, player, statusCode === 429 ? 'limit' : 'mpegts');
           });
           return;
         }
@@ -414,7 +429,8 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
         }
         player.on(window.mpegts.Events.ERROR, function(type, detail, info) {
           console.warn('mpegts error:', type, detail, info);
-          scheduleRecovery(video, player, 'mpegts');
+          var statusCode = Number(info && (info.statusCode || info.status || info.code) || 0);
+          scheduleRecovery(video, player, statusCode === 429 ? 'limit' : 'mpegts');
         });
         armWaitingTimer(video);
         return;
@@ -450,9 +466,12 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
         hls.on(window.Hls.Events.ERROR, function(event, data) {
           if (!data) return;
           if (data.fatal) {
-            console.warn('Hls fatal error:', data.details);
+            var statusCode = Number(data.response && (data.response.code || data.response.status) || 0);
+            console.warn('Hls fatal error:', data.details, 'status', statusCode || 'unknown');
             var mediaErrorType = window.Hls.ErrorTypes && window.Hls.ErrorTypes.MEDIA_ERROR;
-            var reason = data.type === mediaErrorType ? 'media' : 'network';
+            var reason = statusCode === 429
+              ? 'limit'
+              : (data.type === mediaErrorType ? 'media' : 'network');
             scheduleRecovery(video, hls, reason);
           }
         });
