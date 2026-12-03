@@ -9,6 +9,7 @@ class EduLesson {
   final String? backupLink;
   final String? videoFile;
   final String? downloadLink;
+  final String? downloadLink2;
   final int myOrder;
   bool isWatched;
 
@@ -21,12 +22,60 @@ class EduLesson {
     this.backupLink,
     this.videoFile,
     this.downloadLink,
+    this.downloadLink2,
     required this.myOrder,
     this.isWatched = false,
   });
 
   bool get isYoutube => lessonLinkType == 'YT' || youtubeId != null;
-  bool get isVideo => lessonLinkType == 'VI' || videoFile != null;
+  bool get isVideo => lessonLinkType == 'VI' || directVideoUrl != null;
+
+  /// A link that can be played by the HTML/native video player.
+  /// Page links (such as Vidyard's /watch/ page) are intentionally excluded.
+  String? get directVideoUrl {
+    final candidates = <String?>[
+      videoFile,
+      downloadLink,
+      downloadLink2,
+      backupLink,
+      if (lessonLinkType?.trim().toUpperCase() != 'YT') lessonLink,
+    ];
+    for (final candidate in candidates) {
+      final value = candidate?.trim();
+      if (value != null && _isDirectMediaUrl(value)) return value;
+    }
+
+    // Some APIs mark a signed, extensionless media URL as type VI.
+    final lesson = lessonLink?.trim();
+    if (lessonLinkType?.trim().toUpperCase() == 'VI' &&
+        lesson != null &&
+        _isHttpUrl(lesson) &&
+        !_looksLikeYoutubeUrl(lesson)) {
+      return lesson;
+    }
+    return null;
+  }
+
+  bool _isDirectMediaUrl(String value) {
+    if (!_isHttpUrl(value) || _looksLikeYoutubeUrl(value)) return false;
+    final path = Uri.parse(value).path.toLowerCase();
+    return const {
+      '.mp4',
+      '.m4v',
+      '.mov',
+      '.webm',
+      '.ogg',
+      '.ogv',
+      '.m3u8',
+    }.any(path.endsWith);
+  }
+
+  bool _isHttpUrl(String value) {
+    final uri = Uri.tryParse(value);
+    return uri != null &&
+        (uri.scheme == 'https' || uri.scheme == 'http') &&
+        uri.host.isNotEmpty;
+  }
 
   String? get youtubeUrl {
     final link = lessonLink?.trim();
@@ -47,6 +96,7 @@ class EduLesson {
     final isYoutubeHost = host == 'youtube.com' ||
         host.endsWith('.youtube.com') ||
         host == 'youtu.be' ||
+        host == 'youtube-nocookie.com' ||
         host.endsWith('.youtube-nocookie.com');
     if (!isYoutubeHost) return null;
     if (uri.queryParameters.containsKey('v')) return uri.queryParameters['v'];
@@ -80,6 +130,7 @@ class EduLesson {
       backupLink: json['backup_link']?.toString(),
       videoFile: json['video_file']?.toString(),
       downloadLink: json['download_link']?.toString(),
+      downloadLink2: json['download_link2']?.toString(),
       myOrder: eduInt(json['my_order']),
       isWatched: eduBool(json['is_watched']),
     );
@@ -93,7 +144,8 @@ class EduLesson {
       'lesson_link': lessonLink,
       'lesson_link_type': lessonLinkType,
       'backup_link': backupLink,
-      'video_file': videoFile,
+      // Keep the alternate direct file in the existing local cache column.
+      'video_file': directVideoUrl ?? videoFile ?? downloadLink2,
       'download_link': downloadLink,
       'my_order': myOrder,
       'is_watched': isWatched ? 1 : 0,

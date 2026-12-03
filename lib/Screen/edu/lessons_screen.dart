@@ -232,8 +232,8 @@ class _LessonsScreenState extends State<LessonsScreen> {
 
   Widget _buildLessonCard(
       EduLesson lesson, int index, List<EduLesson> allLessons) {
-    final isYt = lesson.isYoutube;
-    final hasVideo = lesson.videoFile != null && lesson.videoFile!.isNotEmpty;
+    final hasVideo = lesson.directVideoUrl != null;
+    final isYt = lesson.isYoutube && !hasVideo;
 
     return GestureDetector(
       onTap: () async {
@@ -340,7 +340,7 @@ class _LessonsScreenState extends State<LessonsScreen> {
                               width: 28, height: 28),
                           onPressed: () => launchUrl(
                             Uri.parse(lesson.youtubeUrl!),
-                            mode: LaunchMode.externalApplication,
+                            mode: LaunchMode.platformDefault,
                           ),
                           icon: const Icon(Icons.play_circle_fill_rounded,
                               size: 17, color: Color(0xFFFF3B30)),

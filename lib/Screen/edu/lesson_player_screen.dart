@@ -115,32 +115,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
   }
 
   String? _resolveDirectVideoUrl() {
-    final videoFile = _currentLesson.videoFile?.trim();
-    if (videoFile != null && videoFile.isNotEmpty) return videoFile;
-
-    final lessonLink = _currentLesson.lessonLink?.trim();
-    if (lessonLink != null &&
-        lessonLink.isNotEmpty &&
-        !_looksLikeYoutube(lessonLink)) {
-      // VI and LI lesson URLs are supplied as direct media links by the API.
-      return lessonLink;
-    }
-
-    final backupLink = _currentLesson.backupLink?.trim();
-    if (backupLink != null &&
-        backupLink.isNotEmpty &&
-        !_looksLikeYoutube(backupLink)) {
-      return backupLink;
-    }
-    return null;
-  }
-
-  bool _looksLikeYoutube(String url) {
-    final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
-    return host == 'youtu.be' ||
-        host.endsWith('.youtube.com') ||
-        host == 'youtube.com' ||
-        host.endsWith('.youtube-nocookie.com');
+    return _currentLesson.directVideoUrl;
   }
 
   void _initializeDirectVideo(String url) {
@@ -501,12 +476,12 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
           color: enabled
-              ? const Color(0xFF6C63FF).withOpacity(0.15)
+              ? const Color(0xFF6C63FF).withValues(alpha: 0.15)
               : const Color(0xFF1E2131),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: enabled
-                ? const Color(0xFF6C63FF).withOpacity(0.4)
+                ? const Color(0xFF6C63FF).withValues(alpha: 0.4)
                 : Colors.white12,
           ),
         ),
@@ -595,8 +570,9 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
       Get.snackbar('الرابط غير صالح', 'تعذر فتح الرابط.');
       return;
     }
-    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) &&
-        mounted) {
+    const launchMode =
+        kIsWeb ? LaunchMode.platformDefault : LaunchMode.externalApplication;
+    if (!await launchUrl(uri, mode: launchMode) && mounted) {
       Get.snackbar('تعذر فتح الرابط', 'تحقق من توفر التطبيق أو المتصفح.');
     }
   }
@@ -632,7 +608,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
                 color: isCurrent
-                    ? const Color(0xFF6C63FF).withOpacity(0.15)
+                    ? const Color(0xFF6C63FF).withValues(alpha: 0.15)
                     : const Color(0xFF1A1D2E),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(

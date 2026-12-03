@@ -46,4 +46,48 @@ void main() {
       'https://www.youtube.com/watch?v=abc123',
     );
   });
+
+  test('YouTube lesson ignores a Vidyard watch page as a video source', () {
+    final lesson = EduLesson.fromJson({
+      'id': 3,
+      'name': 'YouTube with page backup',
+      'lesson_link_type': 'YT',
+      'lesson_link': 'https://www.youtube.com/watch?v=abc123',
+      'backup_link': 'https://share.vidyard.com/watch/example',
+    });
+
+    expect(lesson.isYoutube, isTrue);
+    expect(lesson.directVideoUrl, isNull);
+  });
+
+  test('direct MP4 lesson files are selected for playback', () {
+    final alternateFile = EduLesson.fromJson({
+      'id': 4,
+      'name': 'MP4 from alternate download',
+      'lesson_link_type': 'YT',
+      'lesson_link': 'https://youtu.be/abc123',
+      'download_link2': 'https://cdn.example.test/lesson.mp4?token=secret',
+      'backup_link': 'https://share.vidyard.com/watch/example',
+    });
+    final downloadFile = EduLesson.fromJson({
+      'id': 5,
+      'name': 'MP4 download',
+      'download_link': 'https://cdn.example.test/lesson.mp4?token=secret',
+    });
+    final preferredWorkingFile = EduLesson.fromJson({
+      'id': 6,
+      'name': 'Prefer the working MP4',
+      'download_link': 'https://cdn.example.test/works.mp4',
+      'download_link2': 'https://cdn.example.test/missing.mp4',
+    });
+
+    expect(alternateFile.directVideoUrl,
+        'https://cdn.example.test/lesson.mp4?token=secret');
+    expect(downloadFile.directVideoUrl,
+        'https://cdn.example.test/lesson.mp4?token=secret');
+    expect(preferredWorkingFile.directVideoUrl,
+        'https://cdn.example.test/works.mp4');
+    expect(EduLesson.fromMap(alternateFile.toMap()).directVideoUrl,
+        'https://cdn.example.test/lesson.mp4?token=secret');
+  });
 }
