@@ -238,6 +238,7 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
   function showAudioStartPrompt(video) {
     var box = document.getElementById(messageId);
     if (!box) return;
+    clearWaitingTimer();
     waitingForUserGesture = true;
     box.style.display = 'flex';
     box.style.background = 'rgba(0, 0, 0, 0.48)';
@@ -364,6 +365,7 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
   function armWaitingTimer(video) {
     clearWaitingTimer();
     waitingTimer = window.setTimeout(function() {
+      if (waitingForUserGesture) return;
       if (!video || video.readyState < 2) {
         scheduleRecovery(video, video._streamliveHls || video._mpegtsPlayer, 'stall');
       }
