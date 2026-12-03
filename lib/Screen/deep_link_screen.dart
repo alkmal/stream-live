@@ -94,7 +94,10 @@ class _DeepLinkScreenState extends State<DeepLinkScreen> {
         }
         final selectedStream = stream ?? _findStream(controller.movieStreams);
         if (selectedStream == null) break;
-        final movieUrl = streamPlaybackUrl(selectedStream);
+        final movieUrl = streamPlaybackUrl(
+          selectedStream,
+          browserCompatible: kIsWeb,
+        );
         if (movieUrl.isEmpty) break;
         return PlayerScreen(
           videoUrl: movieUrl,
@@ -142,7 +145,7 @@ class _DeepLinkScreenState extends State<DeepLinkScreen> {
               videoUrl: url,
               title: title,
               episodes: episodes,
-            seriesId: widget.id,
+              seriesId: widget.id,
             );
           }
         }

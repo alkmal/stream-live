@@ -8,7 +8,6 @@ import 'package:iptv/Screen/SplashScreen.dart';
 import 'package:iptv/Screen/movie_screen/widget/movie_details_widget.dart';
 import 'package:iptv/Screen/movie_screen/widget/series_details_widget.dart';
 import 'package:iptv/Screen/player_screen/player__local_screen.dart';
-import 'package:iptv/Screen/player_screen/player_screen.dart';
 import 'package:iptv/Widget/button_widget.dart';
 import 'package:iptv/Widget/main_image_widget.dart';
 import 'package:iptv/app_material/app_colors.dart';
@@ -115,19 +114,23 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen>
                       final directSource = directPlaybackUrl(
                         widget.streamModel.directSource,
                       );
+                      final extension = streamPlaybackExtension(
+                        widget.streamModel,
+                        browserCompatible: kIsWeb,
+                      );
                       final url = directSource.isNotEmpty
                           ? directSource
                           : contentPlaybackUrl(
                               contentId: widget.streamModel.streamId,
                               type: 'movie',
-                              extension: 'mp4',
+                              extension: extension,
                             );
                       if (!await ensurePlaybackAccess(
                         type: 'movie',
                         url: url,
                         title: widget.streamModel.name ?? '',
                         contentId: widget.streamModel.streamId,
-                        extension: 'mp4',
+                        extension: extension,
                         directSource: widget.streamModel.directSource,
                       )) {
                         return;
@@ -221,6 +224,9 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen>
                                   final directSource = directPlaybackUrl(
                                     widget.streamModel.directSource,
                                   );
+                                  final extension = streamPlaybackExtension(
+                                    widget.streamModel,
+                                  );
                                   final url =
                                       widget.isMovie && directSource.isNotEmpty
                                           ? directSource
@@ -230,7 +236,7 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen>
                                               type: widget.isMovie
                                                   ? 'movie'
                                                   : 'series',
-                                              extension: 'mp4',
+                                              extension: extension,
                                             );
 
                                   downloadGetxController!.addToDownloadQueue(

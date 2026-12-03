@@ -1,7 +1,11 @@
 import 'package:iptv/model/stream_model.dart';
 import 'package:iptv/shared_preferences/shared_pref_controller.dart';
 
-String streamPlaybackUrl(StreamModel stream, {bool preferWebHls = false}) {
+String streamPlaybackUrl(
+  StreamModel stream, {
+  bool preferWebHls = false,
+  bool browserCompatible = false,
+}) {
   final directSource = directPlaybackUrl(stream.directSource);
   if (directSource.isNotEmpty) return directSource;
 
@@ -10,9 +14,27 @@ String streamPlaybackUrl(StreamModel stream, {bool preferWebHls = false}) {
   return contentPlaybackUrl(
     contentId: stream.streamId,
     type: type,
-    extension: type == 'live' ? null : 'mp4',
+    extension: type == 'live'
+        ? null
+        : streamPlaybackExtension(stream, browserCompatible: browserCompatible),
     preferWebHls: preferWebHls,
   );
+}
+
+String streamPlaybackExtension(
+  StreamModel stream, {
+  bool browserCompatible = false,
+}) {
+  final raw =
+      stream.containerExtension?.trim().replaceFirst('.', '').toLowerCase() ??
+          '';
+  final extension = RegExp(r'^[a-z0-9]{1,12}$').hasMatch(raw) ? raw : 'mp4';
+  if (browserCompatible &&
+      {'mkv', 'avi', 'wmv', 'flv', 'mov', 'mpeg', 'mpg'}.contains(extension)) {
+    // The media proxy remuxes these containers to fragmented MP4 for web playback.
+    return 'mp4';
+  }
+  return extension;
 }
 
 String directPlaybackUrl(dynamic source) => _normalizeDirectSource(source);

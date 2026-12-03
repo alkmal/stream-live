@@ -4,7 +4,6 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
 import 'package:iptv/Screen/Widget/appBarrWidget.dart';
 import 'package:iptv/Screen/bn_screens/live_screen.dart';
-import 'package:iptv/Screen/movie_screen/movie_details_screen.dart';
 import 'package:iptv/Widget/main_image_widget.dart';
 import 'package:iptv/Widget/textFiled_widget.dart';
 import 'package:iptv/app_material/app_colors.dart';
@@ -271,7 +270,11 @@ class _SearchScreenState extends State<SearchScreen> {
                 return;
               }
 
-              final url = streamPlaybackUrl(item, preferWebHls: kIsWeb);
+              final url = streamPlaybackUrl(
+                item,
+                preferWebHls: kIsWeb,
+                browserCompatible: kIsWeb,
+              );
 
               Get.to(() => LiveScreen(
                     url: url,

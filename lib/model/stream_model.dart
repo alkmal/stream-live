@@ -25,6 +25,7 @@ class StreamModel {
   // late dynamic customSid;
   // late String? tvArchive;
   late String? directSource;
+  late String? containerExtension;
   // late String? tvArchiveDuration;
   // late String? live;
 
@@ -49,6 +50,7 @@ class StreamModel {
     // this.customSid,
     // this.tvArchive,
     this.directSource,
+    this.containerExtension,
     // this.tvArchiveDuration,
     // this.live
   });
@@ -74,6 +76,8 @@ class StreamModel {
     // customSid = json['custom_sid'];
     // // tvArchive = json['tv_archive'];
     directSource = json['direct_source'];
+    containerExtension =
+        (json['container_extension'] ?? json['containerExtension'])?.toString();
     // // tvArchiveDuration = json['tv_archive_duration'];
     // live = json['live'];
   }
@@ -91,6 +95,7 @@ class StreamModel {
     // data['custom_sid'] = customSid;
     // // data['tv_archive'] = tvArchive;
     data['direct_source'] = directSource;
+    data['container_extension'] = containerExtension;
     // // data['tv_archive_duration'] = tvArchiveDuration;
     // data['live'] = live;
     return data;
