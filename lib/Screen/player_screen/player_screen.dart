@@ -15,6 +15,7 @@ import 'package:iptv/database/database_helper.dart';
 import 'package:iptv/model/series_details_model.dart';
 import 'package:iptv/utils/app_helper.dart';
 import 'package:iptv/utils/friendly_routes.dart';
+import 'package:iptv/utils/stream_url_builder.dart';
 
 class PlayerScreen extends StatefulWidget {
   final String videoUrl;
@@ -182,7 +183,7 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
   }
 
   String _episodeUrl(Counts episode) {
-    final directSource = episode.directSource?.toString().trim() ?? '';
+    final directSource = directPlaybackUrl(episode.directSource);
     if (directSource.isNotEmpty) {
       final sourceUri = Uri.tryParse(directSource);
       if (sourceUri != null && sourceUri.hasScheme) return directSource;

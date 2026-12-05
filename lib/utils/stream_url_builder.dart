@@ -37,7 +37,32 @@ String streamPlaybackExtension(
   return extension;
 }
 
-String directPlaybackUrl(dynamic source) => _normalizeDirectSource(source);
+String directPlaybackUrl(dynamic source) {
+  final normalized = _normalizeDirectSource(source);
+  if (normalized.isEmpty) return '';
+  return _addDeviceIdToAppStream(normalized);
+}
+
+String _addDeviceIdToAppStream(String source) {
+  final uri = Uri.tryParse(source);
+  final serverUri = _serverBaseUri();
+  final deviceId = SharedPrefController().deviceId?.trim() ?? '';
+  if (uri == null ||
+      serverUri == null ||
+      deviceId.isEmpty ||
+      uri.scheme != serverUri.scheme ||
+      uri.host != serverUri.host ||
+      uri.port != serverUri.port ||
+      uri.queryParameters.containsKey('device-id') ||
+      !uri.pathSegments.any((segment) =>
+          {'live', 'movie', 'series'}.contains(segment.toLowerCase()))) {
+    return source;
+  }
+
+  final query = Map<String, String>.from(uri.queryParameters)
+    ..['device-id'] = deviceId;
+  return uri.replace(queryParameters: query).toString();
+}
 
 String contentPlaybackUrl({
   required Object? contentId,
