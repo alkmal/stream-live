@@ -11,7 +11,11 @@ String routeSlug(String? value) {
       .replaceAll(RegExp(r'[^a-z0-9\u0600-\u06ff]+'), '-')
       .replaceAll(RegExp(r'-+'), '-')
       .replaceAll(RegExp(r'^-|-$'), '');
-  return slug.isEmpty ? 'watch' : slug;
+  // GetX matches route parameters against the raw route string using an
+  // ASCII-oriented regex. Escape Arabic title slugs so they remain one valid
+  // path segment instead of making GetX fall back to a shorter route and
+  // dereference a missing parameter.
+  return slug.isEmpty ? 'watch' : Uri.encodeComponent(slug);
 }
 
 String liveRoute(StreamModel stream) =>

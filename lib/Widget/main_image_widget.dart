@@ -21,7 +21,7 @@ class MainImageWidget extends StatelessWidget {
     final imageUrl = (image ?? '').trim();
     final resolvedImageUrl = _resolveImageUrl(imageUrl);
 
-    if (imageUrl.trim().isEmpty) {
+    if (imageUrl.isEmpty || resolvedImageUrl.isEmpty) {
       return ClipRRect(
         key: imageKey,
         borderRadius: BorderRadius.circular(radius),
@@ -59,12 +59,15 @@ class MainImageWidget extends StatelessWidget {
   String _resolveImageUrl(String rawUrl) {
     if (rawUrl.isEmpty) return rawUrl;
     final normalizedUrl = rawUrl.startsWith('//') ? 'https:$rawUrl' : rawUrl;
-    final uri = Uri.tryParse(normalizedUrl);
-    if (uri == null || !uri.hasScheme) return normalizedUrl;
+    final parsedUri = Uri.tryParse(normalizedUrl);
+    if (parsedUri == null) return '';
+    final uri = parsedUri.hasScheme
+        ? parsedUri
+        : Uri.parse('https://streams.alkmal.com/').resolveUri(parsedUri);
     if (uri.scheme != 'http' && uri.scheme != 'https') return normalizedUrl;
     if (uri.host == 'streams.alkmal.com' && uri.path == '/image-proxy') {
-      return normalizedUrl;
+      return uri.toString();
     }
-    return 'https://streams.alkmal.com/image-proxy?url=${Uri.encodeComponent(normalizedUrl)}';
+    return 'https://streams.alkmal.com/image-proxy?url=${Uri.encodeComponent(uri.toString())}';
   }
 }

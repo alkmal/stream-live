@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:iptv/Screen/edu/exam_screen.dart';
@@ -9,6 +8,7 @@ import 'package:iptv/model/edu_exam_model.dart';
 import 'package:iptv/model/edu_level_model.dart';
 import 'package:iptv/model/edu_semester_model.dart';
 import 'package:iptv/utils/friendly_routes.dart';
+import 'package:iptv/Widget/main_image_widget.dart';
 import 'package:shimmer/shimmer.dart';
 
 class CoursesScreen extends StatefulWidget {
@@ -276,13 +276,11 @@ class _CoursesScreenState extends State<CoursesScreen> {
               borderRadius:
                   const BorderRadius.vertical(top: Radius.circular(10)),
               child: course.image != null && course.image!.isNotEmpty
-                  ? CachedNetworkImage(
-                      imageUrl: course.image!,
+                  ? MainImageWidget(
+                      image: course.image,
                       height: headerHeight,
                       width: double.infinity,
                       fit: BoxFit.cover,
-                      errorWidget: (_, __, ___) =>
-                          _courseGradientHeader(gradColors, headerHeight),
                     )
                   : _courseGradientHeader(gradColors, headerHeight),
             ),

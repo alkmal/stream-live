@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:iptv/Screen/player_screen/player__local_screen.dart';
 import 'package:iptv/Screen/player_screen/player_screen.dart';
 import 'package:iptv/Widget/button_widget.dart';
+import 'package:iptv/Widget/main_image_widget.dart';
 import 'package:iptv/app_material/app_colors.dart';
 import 'package:iptv/app_material/app_styles.dart';
 import 'package:iptv/controller/download_getx_controller.dart';
@@ -52,9 +53,9 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen>
         children: [
           Expanded(
               flex: 2,
-              child: Image.network(
-                widget.image,
-                fit: BoxFit.fill,
+              child: MainImageWidget(
+                image: widget.image,
+                fit: BoxFit.cover,
                 height: Get.height,
               )),
           Expanded(
