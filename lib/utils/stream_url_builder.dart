@@ -47,13 +47,19 @@ String _addDeviceIdToAppStream(String source) {
   final uri = Uri.tryParse(source);
   final serverUri = _serverBaseUri();
   final deviceId = SharedPrefController().deviceId?.trim() ?? '';
+  const appStreamHosts = {
+    'streams.alkmal.com',
+    'iptv.alkmal.com',
+    'alkmal.com',
+  };
+  final isPlatformStreamHost =
+      uri != null && appStreamHosts.contains(uri.host.toLowerCase());
+  final isConfiguredStreamHost =
+      uri != null && serverUri != null && uri.host == serverUri.host;
   if (uri == null ||
-      serverUri == null ||
       deviceId.isEmpty ||
-      uri.scheme != serverUri.scheme ||
-      uri.host != serverUri.host ||
-      uri.port != serverUri.port ||
       uri.queryParameters.containsKey('device-id') ||
+      !(isPlatformStreamHost || isConfiguredStreamHost) ||
       !uri.pathSegments.any((segment) =>
           {'live', 'movie', 'series'}.contains(segment.toLowerCase()))) {
     return source;

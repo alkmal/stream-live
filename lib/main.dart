@@ -64,6 +64,7 @@ void main() async {
     );
   };
   await SharedPrefController().initPreferences();
+  await SharedPrefController().ensureDeviceId();
 
   // WakelockPlus.enable();
   // configureBackgroundService();

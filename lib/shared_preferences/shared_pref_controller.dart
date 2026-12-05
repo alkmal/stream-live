@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:iptv/model/profile_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -145,6 +146,20 @@ class SharedPrefController {
 
   Future<void> updateDeviceId({required String deviceId}) async {
     await _sharedPreferences.setString('device_id', deviceId);
+  }
+
+  Future<void> ensureDeviceId() async {
+    final existing = deviceId?.trim() ?? '';
+    if (existing.isNotEmpty) return;
+
+    const chars =
+        'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    final random = Random.secure();
+    final generated = List.generate(
+      64,
+      (_) => chars[random.nextInt(chars.length)],
+    ).join();
+    await updateDeviceId(deviceId: generated);
   }
 
   Future<void> updateLastDataUpdata({required String lastDataUpdate}) async {

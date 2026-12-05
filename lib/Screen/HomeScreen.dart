@@ -75,9 +75,6 @@ class _HomeScreenState extends State<HomeScreen>
     }
 
     searchController = TextEditingController();
-    if (SharedPrefController().deviceId == null) {
-      SharedPrefController().updateDeviceId(deviceId: generateRandomString());
-    }
     if (SharedPrefController().name.isEmpty) {
       SharedPrefController().clear();
       if (!kIsWeb) {
