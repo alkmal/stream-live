@@ -395,20 +395,26 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
             ),
             Visibility(
               visible: _showMenu,
-              replacement: Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: CircleAvatar(
-                  backgroundColor: AppColors.whiteColor,
-                  child: IconButton(
-                    icon: Icon(
-                      _showMenu ? Icons.close : Icons.list,
-                      color: Colors.black,
+              replacement: Align(
+                alignment: AlignmentDirectional.topStart,
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: CircleAvatar(
+                      backgroundColor: AppColors.whiteColor,
+                      child: IconButton(
+                        tooltip: 'فتح قائمة القنوات',
+                        icon: const Icon(
+                          Icons.list,
+                          color: Colors.black,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _showMenu = true;
+                          });
+                        },
+                      ),
                     ),
-                    onPressed: () {
-                      setState(() {
-                        _showMenu = !_showMenu;
-                      });
-                    },
                   ),
                 ),
               ),
@@ -426,6 +432,37 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
                       ),
                       child: Column(
                         children: [
+                          Padding(
+                            padding: const EdgeInsetsDirectional.fromSTEB(
+                                10, 8, 4, 0),
+                            child: Row(
+                              children: [
+                                IconButton(
+                                  tooltip: 'إغلاق قائمة القنوات',
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: () {
+                                    setState(() {
+                                      _showMenu = false;
+                                    });
+                                  },
+                                  icon: const Icon(
+                                    Icons.close,
+                                    color: AppColors.whiteColor,
+                                    size: 20,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    'قنوات البث',
+                                    style: AppStyles().font14(
+                                      color: AppColors.whiteColor,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                           Row(
                             children: [
                               Expanded(
@@ -763,30 +800,13 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
                         ],
                       ),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.all(8.0),
-                      child: CircleAvatar(
-                        backgroundColor: AppColors.whiteColor,
-                        child: IconButton(
-                          icon: Icon(
-                            _showMenu ? Icons.close : Icons.list,
-                            color: Colors.black,
-                          ),
-                          onPressed: () {
-                            setState(() {
-                              _showMenu = !_showMenu;
-                            });
-                          },
-                        ),
-                      ),
-                    )
                   ],
                 ),
               ),
             ),
             PositionedDirectional(
               top: 12,
-              start: 12,
+              end: 12,
               child: SafeArea(
                 child: CircleAvatar(
                   backgroundColor: Colors.black.withValues(alpha: .68),
