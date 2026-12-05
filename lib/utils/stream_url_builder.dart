@@ -65,6 +65,7 @@ String contentPlaybackUrl({
         (normalizedType == 'live' ? (preferWebHls ? 'm3u8' : 'ts') : 'mp4'),
   );
   final fileName = '$id.$normalizedExtension';
+  final deviceId = preferences.deviceId?.trim() ?? '';
   final pathPrefix = baseUri.pathSegments
       .where((segment) => segment.isNotEmpty)
       .where((segment) => !{
@@ -82,7 +83,8 @@ String contentPlaybackUrl({
       password,
       fileName,
     ],
-    query: null,
+    queryParameters:
+        deviceId.isEmpty ? const <String, String>{} : {'device-id': deviceId},
     fragment: null,
   );
   return _serializeUri(uri, preservePort: _configuredPort(baseUri));

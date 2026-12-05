@@ -344,6 +344,13 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
     recoveryTimer = window.setTimeout(function() {
       recoveryTimer = null;
       if (!video || !video.isConnected) return;
+      // A 429 manifest failure leaves hls.js in a fatal state; startLoad alone
+      // does not reliably request that manifest again. Recreate the player so
+      // it retries cleanly once an account connection becomes available.
+      if (reason === 'limit') {
+        attach(0);
+        return;
+      }
       if (activePlayer && activePlayer === video._streamliveHls) {
         try {
           if (reason === 'media' && activePlayer.recoverMediaError) {
