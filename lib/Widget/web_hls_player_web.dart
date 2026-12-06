@@ -1,4 +1,4 @@
-// ignore_for_file: avoid_web_libraries_in_flutter
+// ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use
 
 import 'dart:convert';
 import 'dart:html' as html;
@@ -27,6 +27,8 @@ class WebHlsPlayer extends StatefulWidget {
 class _WebHlsPlayerState extends State<WebHlsPlayer> {
   late final String _viewType;
   late final String _elementId;
+  html.VideoElement? _video;
+  int _sourceVersion = 0;
 
   bool get _isLiveMedia {
     if (widget.isLive != null) return widget.isLive!;
@@ -171,7 +173,13 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
   }
 
   void _attachPlayer(html.VideoElement video) {
+    _cleanup();
+    _video = video;
+    final version = (++_sourceVersion).toString();
+    video.dataset['streamliveVersion'] = version;
     final urlJson = jsonEncode(widget.url);
+    final sourcePathJson =
+        jsonEncode(Uri.tryParse(widget.url)?.path.toLowerCase() ?? '');
     final elementIdJson = jsonEncode(_elementId);
     final isLiveJson = jsonEncode(_isLiveMedia);
 
@@ -187,26 +195,11 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
   var waitingTimer = null;
   var recoveryTimer = null;
   var recoveryAttempts = 0;
-  var waitingForUserGesture = false;
-
-  // إيقاف أي مشغل فيديو آخر فوراً لمنع التداخل الصوتي تماماً
-  try {
-    document.querySelectorAll('video').forEach(function(v) {
-      if (v.id !== targetId) {
-        if (v._mpegtsPlayer) {
-          try { v._mpegtsPlayer.destroy(); } catch(e){}
-          v._mpegtsPlayer = null;
-        }
-        if (v._streamliveHls) {
-          try { v._streamliveHls.destroy(); } catch(e){}
-          v._streamliveHls = null;
-        }
-        v.pause();
-        v.removeAttribute('src');
-        try { v.load(); } catch(e){}
-      }
-    });
-  } catch(e){}
+  var generation = 0;
+  var attachedVideo = null;
+  var sourcePath = $sourcePathJson;
+  var isTs = sourcePath.endsWith('.ts');
+  var isHls = sourcePath.endsWith('.m3u8');
 
   function setMessage(text, canRetry) {
     var box = document.getElementById(messageId);
@@ -214,8 +207,8 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
     if (!text) {
       box.style.display = 'none';
       box.innerHTML = '';
-          box.style.background = 'transparent';
-          box.style.pointerEvents = 'none';
+      box.style.background = 'transparent';
+      box.style.pointerEvents = 'none';
       return;
     }
     box.style.display = 'flex';
@@ -235,11 +228,10 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
     };
   }
 
-  function showAudioStartPrompt(video) {
+  function showAudioStartPrompt(video, start, isCurrent) {
     var box = document.getElementById(messageId);
     if (!box) return;
     clearWaitingTimer();
-    waitingForUserGesture = true;
     box.style.display = 'flex';
     box.style.background = 'rgba(0, 0, 0, 0.48)';
     box.style.pointerEvents = 'auto';
@@ -272,29 +264,12 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
     playButton.style.boxShadow = '0 4px 16px rgba(0,0,0,.35)';
     playButton.addEventListener('click', function(event) {
       event.stopPropagation();
+      if (!isCurrent()) return;
       playButton.disabled = true;
       playButton.textContent = 'جار تشغيل القناة…';
       video.muted = false;
       video.volume = 1;
-      var playPromise = video.play();
-      if (playPromise && playPromise.then) {
-        playPromise.then(function() {
-          waitingForUserGesture = false;
-          clearWaitingTimer();
-          clearRecoveryTimer();
-          recoveryAttempts = 0;
-          setMessage('', false);
-          armWaitingTimer(video);
-        }).catch(function() {
-          waitingForUserGesture = true;
-          playButton.disabled = false;
-          playButton.textContent = 'إعادة محاولة التشغيل';
-          label.textContent = 'تعذّر بدء البث، اضغط لإعادة المحاولة';
-        });
-      } else {
-        waitingForUserGesture = false;
-        setMessage('', false);
-      }
+      start();
     });
 
     prompt.appendChild(label);
@@ -316,68 +291,6 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
     }
   }
 
-  function scheduleRecovery(video, activePlayer, reason) {
-    if (recoveryTimer) return;
-    var isConnectionLimit = reason === 'limit';
-    var maximumAttempts = isConnectionLimit ? 8 : 5;
-    if (recoveryAttempts >= maximumAttempts) {
-      setMessage(
-        isConnectionLimit
-          ? 'عدد الاتصالات المتزامنة مكتمل. أعد المحاولة بعد إغلاق البث على جهاز آخر.'
-          : 'تعذر تحميل البث المباشر حالياً',
-        true
-      );
-      return;
-    }
-
-    recoveryAttempts++;
-    var delay = isConnectionLimit
-      ? 15000
-      : Math.min(1000 * Math.pow(2, recoveryAttempts - 1), 12000);
-    console.warn('Recovering live stream:', reason, 'attempt', recoveryAttempts);
-    setMessage(
-      isConnectionLimit
-        ? 'عدد الاتصالات المتزامنة مكتمل، جارٍ انتظار توفر الاتصال…'
-        : 'انقطع الاتصال، جارٍ إعادة الاتصال بالبث المباشر…',
-      false
-    );
-    recoveryTimer = window.setTimeout(function() {
-      recoveryTimer = null;
-      if (!video || !video.isConnected) return;
-      // A 429 manifest failure leaves hls.js in a fatal state; startLoad alone
-      // does not reliably request that manifest again. Recreate the player so
-      // it retries cleanly once an account connection becomes available.
-      if (reason === 'limit') {
-        attach(0);
-        return;
-      }
-      if (activePlayer && activePlayer === video._streamliveHls) {
-        try {
-          if (reason === 'media' && activePlayer.recoverMediaError) {
-            activePlayer.recoverMediaError();
-          } else if (activePlayer.startLoad) {
-            activePlayer.startLoad(-1);
-          } else {
-            attach(0);
-          }
-        } catch(e) {
-          attach(0);
-        }
-      } else {
-        attach(0);
-      }
-    }, delay);
-  }
-
-  function armWaitingTimer(video) {
-    clearWaitingTimer();
-    waitingTimer = window.setTimeout(function() {
-      if (waitingForUserGesture) return;
-      if (!video || video.readyState < 2) {
-        scheduleRecovery(video, video._streamliveHls || video._mpegtsPlayer, 'stall');
-      }
-    }, 12000);
-  }
 
   function cleanupOldInstances(video) {
     clearWaitingTimer();
@@ -404,173 +317,154 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
     try { video.load(); } catch(e){}
   }
 
+  function stop() {
+    generation++;
+    if (!attachedVideo) return;
+    attachedVideo.removeEventListener('streamlive-stop', stop);
+    attachedVideo.onerror = attachedVideo.onplaying = attachedVideo.onended =
+      attachedVideo.onstalled = attachedVideo.onwaiting = null;
+    cleanupOldInstances(attachedVideo);
+    attachedVideo = null;
+  }
+
   function attach(attempt) {
     var video = document.getElementById(targetId);
-    if (!video) {
-      if (attempt < 80) {
-        window.setTimeout(function() { attach(attempt + 1); }, 100);
-      }
-      return;
-    }
-    var isTs = source.indexOf('.ts') !== -1;
-    var isHls = source.indexOf('.m3u8') !== -1;
-
-    if (isTs && !window.mpegts && attempt < 50) {
-      window.setTimeout(function() { attach(attempt + 1); }, 100);
-      return;
-    }
-    if (isHls && !window.Hls && attempt < 50) {
-      window.setTimeout(function() { attach(attempt + 1); }, 100);
+    if (video && video.dataset.streamliveVersion !== '$version') return;
+    if (!video || (attempt < 50 &&
+        ((isTs && !window.mpegts) || (isHls && !window.Hls)))) {
+      if (attempt < 80) window.setTimeout(function() { attach(attempt + 1); }, 100);
       return;
     }
 
+    stop();
+    document.querySelectorAll('video[id^="streamlive-video-"]').forEach(function(other) {
+      if (other !== video) other.dispatchEvent(new Event('streamlive-stop'));
+    });
+    attachedVideo = video;
+    attachedVideo.addEventListener('streamlive-stop', stop);
+    var playingGeneration = ++generation;
+    var waitingForGesture = false;
+    var playRequest = 0;
     setMessage('', false);
-    cleanupOldInstances(video);
 
-    video.onerror = function() {
-      console.warn('Video error occurred for:', source);
-      if (!isLiveContent) {
-        setMessage('تعذّر تشغيل الفيديو في هذا المتصفح', false);
+    function isCurrent() {
+      return video.isConnected && generation === playingGeneration &&
+        video.dataset.streamliveVersion === '$version';
+    }
+
+    function recover(reason) {
+      if (!isCurrent()) return;
+      // Invalidate the pending play promise and transport callbacks before teardown.
+      generation++;
+      cleanupOldInstances(video);
+      var limited = reason === 'limit';
+      if (!isLiveContent || recoveryAttempts >= (limited ? 8 : 5)) {
+        setMessage(limited ? 'عدد الاتصالات المتزامنة مكتمل'
+          : (isLiveContent ? 'تعذر تحميل البث المباشر حالياً' : 'تعذّر تشغيل الفيديو في هذا المتصفح'), true);
         return;
       }
-      scheduleRecovery(video, video._streamliveHls || video._mpegtsPlayer, 'video');
-    };
-    video.onstalled = function() {
-      armWaitingTimer(video);
-    };
-    video.onwaiting = function() {
-      armWaitingTimer(video);
-    };
-    video.oncanplay = function() {
+      recoveryAttempts++;
+      setMessage(limited ? 'عدد الاتصالات المتزامنة مكتمل، جارٍ انتظار توفر الاتصال…'
+        : 'انقطع الاتصال، جارٍ إعادة الاتصال بالبث المباشر…', false);
+      recoveryTimer = window.setTimeout(function() {
+        if (attachedVideo === video && video.isConnected) attach(0);
+      }, limited ? 15000 : Math.min(1000 * Math.pow(2, recoveryAttempts - 1), 12000));
+    }
+
+    function watchProgress() {
+      if (!isLiveContent || !isCurrent() || waitingForGesture || waitingTimer) return;
+      var position = video.currentTime;
+      waitingTimer = window.setTimeout(function() {
+        waitingTimer = null;
+        if (isCurrent() && !waitingForGesture &&
+            (video.readyState < 2 || video.paused || video.currentTime <= position)) {
+          recover('stall');
+        }
+      }, 12000);
+    }
+
+    function startLive() {
+      if (!isCurrent()) return;
+      waitingForGesture = false;
       clearWaitingTimer();
-      if (!waitingForUserGesture) setMessage('', false);
-    };
+      watchProgress();
+      var request = ++playRequest;
+      function rejected(error) {
+        if (!isCurrent() || request !== playRequest) return;
+        if (error && error.name === 'NotAllowedError') {
+          waitingForGesture = true;
+          showAudioStartPrompt(video, startLive, isCurrent);
+        } else {
+          recover('playback');
+        }
+      }
+      try {
+        var promise = video.play();
+        if (promise && promise.catch) promise.catch(rejected);
+      } catch (error) {
+        rejected(error);
+      }
+    }
+
+    video.onerror = function() { recover('media'); };
+    video.onstalled = video.onwaiting = watchProgress;
+    video.onended = function() { if (isLiveContent) recover('ended'); };
     video.onplaying = function() {
-      waitingForUserGesture = false;
+      if (!isCurrent() || video.paused || video.readyState < 2) return;
+      waitingForGesture = false;
       clearWaitingTimer();
-      clearRecoveryTimer();
       recoveryAttempts = 0;
       setMessage('', false);
     };
 
-    var isTs = source.indexOf('.ts') !== -1;
-    var isHls = source.indexOf('.m3u8') !== -1;
-
-    // 1. بث مباشر بصيغة TS باستخدام mpegts.js (أسرع وأدق استجابة دون تقطيع)
-    if (isTs && window.mpegts && window.mpegts.isSupported()) {
-      try {
+    try {
+      if (isTs && window.mpegts && window.mpegts.isSupported()) {
+        // Upstream loader errors can contain the full account-specific stream URL.
+        window.mpegts.LoggingControl.enableAll = false;
         var player = window.mpegts.createPlayer({
           type: 'mse',
-          isLive: true,
+          isLive: isLiveContent,
           url: source
         }, {
           enableWorker: true,
           lazyLoad: false,
-          // Keep a small network jitter buffer. Aggressive latency chasing
-          // combined with no stash buffer caused visible jumps and torn frames.
           liveBufferLatencyChasing: false,
           enableStashBuffer: true,
           stashInitialSize: 384 * 1024,
           autoCleanupSourceBuffer: true
         });
         video._mpegtsPlayer = player;
+        player.on(window.mpegts.Events.ERROR, function(type, detail, info) {
+          var status = Number(info && (info.statusCode || info.status || info.code) || 0);
+          recover(status === 429 ? 'limit' : 'mpegts');
+        });
         player.attachMediaElement(video);
         player.load();
-        if (!isLiveContent) {
-          video.controls = true;
-          video.muted = false;
-          player.on(window.mpegts.Events.ERROR, function(type, detail, info) {
-            console.warn('mpegts error:', type, detail, info);
-            var statusCode = Number(info && (info.statusCode || info.status || info.code) || 0);
-            scheduleRecovery(video, player, statusCode === 429 ? 'limit' : 'mpegts');
-          });
-          return;
-        }
-        var playPromise = player.play();
-        if (playPromise && playPromise.catch) {
-          playPromise.catch(function(err) {
-            console.log('Autoplay with sound requires a user gesture:', err);
-            video.muted = false;
-            showAudioStartPrompt(video);
-          });
-        }
-        player.on(window.mpegts.Events.ERROR, function(type, detail, info) {
-          console.warn('mpegts error:', type, detail, info);
-          var statusCode = Number(info && (info.statusCode || info.status || info.code) || 0);
-          scheduleRecovery(video, player, statusCode === 429 ? 'limit' : 'mpegts');
-        });
-        armWaitingTimer(video);
+        if (isLiveContent) startLive();
         return;
-      } catch(e) {
-        console.error('Error starting mpegts:', e);
       }
-    }
 
-    // 2. إذا كانت الصيغة HLS (.m3u8)
-    if (isHls && window.Hls && window.Hls.isSupported()) {
-      try {
-        var hls = new window.Hls({
-          enableWorker: true,
-          lowLatencyMode: true,
-          backBufferLength: 60
-        });
+      if (isHls && window.Hls && window.Hls.isSupported()) {
+        var hls = new window.Hls({enableWorker: true, lowLatencyMode: true, backBufferLength: 60});
         video._streamliveHls = hls;
-        hls.loadSource(source);
-        hls.attachMedia(video);
         hls.on(window.Hls.Events.MANIFEST_PARSED, function() {
-          if (!isLiveContent) {
-            video.controls = true;
-            video.muted = false;
-            return;
-          }
-          armWaitingTimer(video);
-          video.play().catch(function(){
-            video.muted = false;
-            showAudioStartPrompt(video);
-          });
+          if (isLiveContent) startLive();
         });
         hls.on(window.Hls.Events.ERROR, function(event, data) {
-          if (!data) return;
-          if (data.fatal) {
-            var statusCode = Number(data.response && (data.response.code || data.response.status) || 0);
-            console.warn('Hls fatal error:', data.details, 'status', statusCode || 'unknown');
-            var mediaErrorType = window.Hls.ErrorTypes && window.Hls.ErrorTypes.MEDIA_ERROR;
-            var reason = statusCode === 429
-              ? 'limit'
-              : (data.type === mediaErrorType ? 'media' : 'network');
-            scheduleRecovery(video, hls, reason);
-          }
+          if (!data || !data.fatal) return;
+          var status = Number(data.response && (data.response.code || data.response.status) || 0);
+          recover(status === 429 ? 'limit' : 'hls');
         });
+        hls.loadSource(source);
+        hls.attachMedia(video);
+        watchProgress();
         return;
-      } catch(e) {
-        console.error('Error starting HLS:', e);
       }
-    }
 
-    // 3. Safari can play HLS natively. Keep live streams auto-playing; for
-    // MP4/VOD let the browser's native controls start and control playback.
-    video.src = source;
-    if (!isTs && !isHls) {
-      video.controls = true;
-      video.muted = false;
-      clearWaitingTimer();
-      if (isLiveContent) {
-        var extensionlessLivePlay = video.play();
-        if (extensionlessLivePlay && extensionlessLivePlay.catch) {
-          extensionlessLivePlay.catch(function() {
-            showAudioStartPrompt(video);
-          });
-        }
-      }
-      return;
-    }
-    armWaitingTimer(video);
-    var p = video.play();
-    if (p && p.catch) {
-      p.catch(function() {
-        video.muted = false;
-        showAudioStartPrompt(video);
-      });
+      video.src = source;
+      if (isLiveContent) startLive();
+    } catch (error) {
+      recover('player');
     }
   }
 
@@ -585,49 +479,19 @@ class _WebHlsPlayerState extends State<WebHlsPlayer> {
   }
 
   void _cleanup() {
-    final video = html.document.getElementById(_elementId);
-    if (video != null) {
-      try {
-        final js = '''
-(function() {
-  var v = document.getElementById(${jsonEncode(_elementId)});
-  if (v) {
-    if (v._mpegtsPlayer) {
-      try {
-        v._mpegtsPlayer.pause();
-        v._mpegtsPlayer.unload();
-        v._mpegtsPlayer.detachMediaElement();
-        v._mpegtsPlayer.destroy();
-      } catch(e){}
-      v._mpegtsPlayer = null;
-    }
-    if (v._streamliveHls) {
-      try {
-        v._streamliveHls.stopLoad();
-        v._streamliveHls.detachMedia();
-        v._streamliveHls.destroy();
-      } catch(e){}
-      v._streamliveHls = null;
-    }
-    v.pause();
-    v.removeAttribute('src');
-    try { v.load(); } catch(e){}
-  }
-})();
-''';
-        final script = html.ScriptElement()..text = js;
-        html.document.body?.append(script);
-        script.remove();
-      } catch (_) {}
-    }
+    final video = _video;
+    if (video == null) return;
+    video.dataset.remove('streamliveVersion');
+    video.dispatchEvent(html.Event('streamlive-stop'));
+    _video = null;
   }
 
   @override
   void didUpdateWidget(covariant WebHlsPlayer oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.url != widget.url) {
-      final video = html.document.getElementById(_elementId);
-      if (video is html.VideoElement) {
+      final video = _video;
+      if (video != null) {
         _attachPlayer(video);
       }
     }

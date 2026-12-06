@@ -272,7 +272,6 @@ class _SearchScreenState extends State<SearchScreen> {
 
               final url = streamPlaybackUrl(
                 item,
-                preferWebHls: kIsWeb,
                 browserCompatible: kIsWeb,
               );
 

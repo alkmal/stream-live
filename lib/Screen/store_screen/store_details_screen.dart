@@ -200,6 +200,8 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen>
                                                               .classes![index]
                                                               .downloadLink ??
                                                           '',
+                                                      managePlaybackSession:
+                                                          false,
                                                     ));
                                               },
                                               child: Container(

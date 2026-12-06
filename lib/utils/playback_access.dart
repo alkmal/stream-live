@@ -1,16 +1,126 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
+import 'package:iptv/Screen/SplashScreen.dart' show operatorModel;
 import 'package:iptv/app_material/app_colors.dart';
+import 'package:iptv/utils/app_helper.dart';
 import 'package:iptv/shared_preferences/shared_pref_controller.dart';
 import 'package:iptv/model/series_details_model.dart';
+
+const _playbackSessionApi = 'https://streams.alkmal.com/api/playback/session/';
 
 bool hasPlaybackSession() {
   final preferences = SharedPrefController();
   return preferences.isLogined &&
       preferences.name.trim().isNotEmpty &&
       preferences.password.trim().isNotEmpty;
+}
+
+class PlaybackSessionLease {
+  PlaybackSessionLease({required this.username, required this.id});
+
+  final String username;
+  final String id;
+  Timer? _timer;
+  bool _disposed = false;
+  bool _revoked = false;
+
+  void monitor({required VoidCallback onReplaced}) {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      unawaited(_checkStatus(onReplaced));
+    });
+  }
+
+  Future<void> _checkStatus(VoidCallback onReplaced) async {
+    if (_disposed || _revoked) return;
+    try {
+      final response = await http
+          .post(
+            Uri.parse('${_playbackSessionApi}status'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'username': username, 'session_id': id}),
+          )
+          .timeout(const Duration(seconds: 4));
+      if (_disposed || _revoked || response.statusCode != 200) return;
+      final payload = jsonDecode(response.body);
+      if (payload is Map && payload['active'] == false) {
+        _revoked = true;
+        _timer?.cancel();
+        onReplaced();
+      }
+    } catch (_) {
+      // A temporary network failure should not stop an otherwise healthy stream.
+    }
+  }
+
+  void dispose({bool release = true}) {
+    if (_disposed) return;
+    _disposed = true;
+    _timer?.cancel();
+    if (!release || _revoked) return;
+    unawaited(_release());
+  }
+
+  Future<void> _release() async {
+    try {
+      await http
+          .post(
+            Uri.parse('${_playbackSessionApi}end'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'username': username, 'session_id': id}),
+          )
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {}
+  }
+}
+
+Future<PlaybackSessionLease?> claimPlaybackSession() async {
+  final preferences = SharedPrefController();
+  if (!hasPlaybackSession()) return null;
+
+  const hex = '0123456789abcdef';
+  final random = Random.secure();
+  final sessionId =
+      List.generate(64, (_) => hex[random.nextInt(hex.length)]).join();
+  try {
+    final response = await http
+        .post(
+          Uri.parse('${_playbackSessionApi}start'),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'username': preferences.name.trim(),
+            'password': preferences.password.trim(),
+            'session_id': sessionId,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    final payload = jsonDecode(response.body);
+    if (response.statusCode == 200 &&
+        payload is Map &&
+        payload['active'] == true) {
+      final username = payload['username']?.toString().trim();
+      return PlaybackSessionLease(
+        username:
+            username?.isNotEmpty == true ? username! : preferences.name.trim(),
+        id: sessionId,
+      );
+    }
+  } catch (_) {}
+
+  if (Get.context != null) {
+    Get.snackbar(
+      'تعذر بدء المشاهدة',
+      'تحقق من اتصالك واشتراكك ثم أعد تشغيل المحتوى.',
+      snackPosition: SnackPosition.BOTTOM,
+      margin: const EdgeInsets.all(12),
+    );
+  }
+  return null;
 }
 
 Future<bool> ensurePlaybackAccess({
@@ -137,6 +247,53 @@ void _showUnavailableLink() {
     snackPosition: SnackPosition.BOTTOM,
     margin: const EdgeInsets.all(12),
   );
+}
+
+class PlaybackStoppedNotice extends StatelessWidget with AppHelper {
+  const PlaybackStoppedNotice({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: const Color(0xFF11151C),
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 64),
+            child: Semantics(
+              liveRegion: true,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'تم إيقاف البث هنا لأنه فُتح في مكان آخر',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'يسمح هذا الاشتراك بجلسة مشاهدة واحدة. للمشاهدة من المكانين في الوقت نفسه، تحتاج إلى اشتراك آخر.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white70, fontSize: 15),
+                  ),
+                  if (operatorModel?.data != null) ...[
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => contactDialog(),
+                      child: const Text('تواصل معنا للاشتراك'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class PendingPlaybackNotice extends StatelessWidget {

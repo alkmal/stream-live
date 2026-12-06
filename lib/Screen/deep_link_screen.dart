@@ -70,7 +70,7 @@ class _DeepLinkScreenState extends State<DeepLinkScreen> {
           controller.changeSelectedCategoryIndex(categoryIndex);
           controller.filterStreams(load: false);
         }
-        final url = streamPlaybackUrl(selectedStream, preferWebHls: kIsWeb);
+        final url = streamPlaybackUrl(selectedStream);
         SharedPrefController().updateLastUrl(lastUrl: url);
         SharedPrefController()
             .updateStreamName(streamName: selectedStream.name ?? '');

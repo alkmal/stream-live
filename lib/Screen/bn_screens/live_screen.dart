@@ -40,7 +40,7 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
   // late BetterPlayerConfiguration betterPlayerConfig;
 
   int _focusedIndex = 0;
-  int _retryCount = 0;
+  bool _sessionReplaced = false;
 
   String _errorText = '';
   String _retryMessage = '';
@@ -48,12 +48,14 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
   bool _showMenu = true;
   bool _hasInitializedWebMenu = false;
   bool _showFocusIndex = false;
-  bool _isRetrying = false;
   bool _showPlayPauseArrow = false;
   Timer? _hideControlsTimer;
   final FluWakeLock fluWakeLock = FluWakeLock();
   String? _webStreamUrl;
   String? _webStreamName;
+  PlaybackSessionLease? _playbackLease;
+  int _playbackRequestId = 0;
+  bool _initialPlaybackRequested = false;
 
   Future<void> enableWakeLock() async {
     if (!kIsWeb) {
@@ -68,52 +70,16 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
         ? Get.find<HomeGetxController>()
         : Get.put(HomeGetxController());
     // fluWakeLock.enable();
-    if (kIsWeb) {
-      _webStreamUrl = widget.url ?? SharedPrefController().lastUrl;
-      _webStreamName = widget.name ?? SharedPrefController().streamName;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _ensureWebListLoaded();
-      });
-      return;
-    }
-    if (widget.url != null || SharedPrefController().lastUrl != null) {
-      BetterPlayerDataSource dataSource = BetterPlayerDataSource(
-        BetterPlayerDataSourceType.network,
-        widget.url ?? SharedPrefController().lastUrl ?? "",
-        liveStream: true,
-        notificationConfiguration: const BetterPlayerNotificationConfiguration(
-          showNotification: true,
-          title: "IPTV Stream",
-          author: "Stream Live",
-        ),
-      );
-      _betterPlayerController = BetterPlayerController(
-        const BetterPlayerConfiguration(
-          deviceOrientationsAfterFullScreen: [
-            DeviceOrientation.landscapeLeft,
-            DeviceOrientation.landscapeRight
-          ],
-          deviceOrientationsOnFullScreen: [
-            DeviceOrientation.landscapeLeft,
-            DeviceOrientation.landscapeRight
-          ],
-          aspectRatio: 16 / 9,
-          autoPlay: true,
-          looping: false,
-          handleLifecycle: true,
-          allowedScreenSleep: false,
-          fullScreenByDefault: false,
-
-          // autoDetectFullscreenDeviceOrientation: true,
-          fit: BoxFit.contain,
-        ),
-        betterPlayerDataSource: dataSource,
-      );
-      unawaited(_betterPlayerController!.setVolume(1.0));
-      _betterPlayerController?.addEventsListener((event) async {
-        await enableWakeLock();
-      });
-    }
+    _webStreamName = widget.name ?? SharedPrefController().streamName;
+    final initialUrl = widget.url ?? SharedPrefController().lastUrl;
+    if (initialUrl?.trim().isNotEmpty == true) _initialPlaybackRequested = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (initialUrl?.trim().isNotEmpty == true) {
+        _playStream(initialUrl!, _webStreamName ?? 'بث مباشر');
+      }
+      if (kIsWeb) _ensureWebListLoaded();
+    });
   }
 
   @override
@@ -137,11 +103,13 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
         homeGetxController.categories.isNotEmpty) {
       homeGetxController.filterStreams(load: false);
     }
-    if ((_webStreamUrl == null || _webStreamUrl!.isEmpty) &&
+    if (!_initialPlaybackRequested &&
+        (_webStreamUrl == null || _webStreamUrl!.isEmpty) &&
         homeGetxController.streamsFilterd.isNotEmpty) {
+      _initialPlaybackRequested = true;
       final firstStream = homeGetxController.streamsFilterd.first;
       homeGetxController.changeSelectedStreamName(firstStream.name ?? '');
-      final url = streamPlaybackUrl(firstStream, preferWebHls: kIsWeb);
+      final url = streamPlaybackUrl(firstStream);
       _playStream(url, firstStream.name ?? '', stream: firstStream);
     }
   }
@@ -205,18 +173,6 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
   //   });
   // }
 
-  void _handlePlaybackError(String message) {
-    if (_isRetrying) return;
-    setState(() {
-      // _isLoading = true;
-      _errorText = message;
-    });
-    Future.delayed(const Duration(seconds: 5), () {
-      _retryStream(
-          SharedPrefController().lastUrl!, SharedPrefController().streamName!);
-    });
-  }
-
   // void loadInitialStream() {
   //   final String? initialUrl = widget.url ?? SharedPrefController().lastUrl;
   //   final String? initialName =
@@ -244,6 +200,8 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
           overlays: [SystemUiOverlay.bottom]);
     }
     _betterPlayerController?.dispose();
+    _playbackLease?.dispose();
+    _playbackRequestId++;
     _hideControlsTimer?.cancel();
     if (!kIsWeb) {
       // fluWakeLock.disable();
@@ -273,49 +231,50 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
                 });
               },
               child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  webPlayerActive
-                      ? WebHlsPlayer(
-                          key: ValueKey(_webStreamUrl),
-                          url: streamUrlWithDeviceId(_webStreamUrl!),
-                          title: _webStreamName ?? 'Stream Live',
-                          isLive: true,
-                        )
-                      : _betterPlayerController != null
-                          ? BetterPlayer(
-                              controller: _betterPlayerController!,
-                            )
-                          : Center(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const AnimatedCircle(),
-                                  const SizedBox(height: 10),
-                                  Obx(
-                                    () => Visibility(
-                                      visible: homeGetxController
-                                          .isLoadingStream.value,
-                                      child: Text(
-                                        'جاري جلب قائمة التشغيل ...',
-                                        style: AppStyles().font16(
-                                          color: AppColors.primryColor,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                  if (_sessionReplaced)
+                    const Positioned.fill(child: PlaybackStoppedNotice())
+                  else if (webPlayerActive)
+                    WebHlsPlayer(
+                      key: ValueKey(_webStreamUrl),
+                      url: _webStreamUrl!,
+                      title: _webStreamName ?? 'Stream Live',
+                      isLive: true,
+                    )
+                  else if (_betterPlayerController != null)
+                    BetterPlayer(
+                      controller: _betterPlayerController!,
+                    )
+                  else
+                    Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const AnimatedCircle(),
+                          const SizedBox(height: 10),
+                          Obx(
+                            () => Visibility(
+                              visible: homeGetxController.isLoadingStream.value,
+                              child: Text(
+                                'جاري جلب قائمة التشغيل ...',
+                                style: AppStyles().font16(
+                                  color: AppColors.primryColor,
+                                ),
                               ),
                             ),
-                  if (_errorText.isNotEmpty)
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (!_sessionReplaced && _errorText.isNotEmpty)
                     Center(
                       child: Container(
                         alignment: Alignment.center,
                         padding: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 12),
                         decoration: BoxDecoration(
-                            color: _retryMessage.isNotEmpty
-                                ? AppColors.blacksub3Color
-                                : null,
+                            color: AppColors.blacksub3Color,
                             borderRadius: BorderRadius.circular(16)),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -352,7 +311,6 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
                                             .updateLastUrl(lastUrl: '');
                                         _errorText = '';
                                         _retryMessage = '';
-                                        _retryCount = 0;
                                       });
                                       if (homeGetxController
                                               .isLoadingMovieStream.value ||
@@ -653,10 +611,8 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
                                             return;
                                           }
 
-                                          _isRetrying = false;
                                           setState(() {
                                             _errorText = '';
-                                            _retryCount = 0;
                                             _retryMessage = '';
                                             if (kIsWeb &&
                                                 MediaQuery.sizeOf(context)
@@ -895,64 +851,95 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
 
   String _buildStreamUrl({required int index}) {
     final stream = homeGetxController.streamsFilterd[index];
-    return streamPlaybackUrl(stream, preferWebHls: kIsWeb);
+    // IPTV live endpoints expose a continuous TS response. Let mpegts.js read
+    // that response directly instead of wrapping it in a synthetic HLS playlist.
+    return streamPlaybackUrl(stream);
   }
 
   void _playStream(String url, String name, {StreamModel? stream}) async {
+    _initialPlaybackRequested = true;
+    final requestId = ++_playbackRequestId;
+    bool isCurrent() => mounted && _playbackRequestId == requestId;
+    final playbackSource = normalizeLivePlaybackUrl(url);
     final canPlay = await ensurePlaybackAccess(
       type: 'live',
-      url: url,
+      url: playbackSource,
       title: name,
       contentId: stream?.streamId,
-      extension: kIsWeb ? 'm3u8' : 'ts',
+      extension: 'ts',
       directSource: stream?.directSource,
     );
     if (!canPlay) {
       return;
     }
+    if (!isCurrent()) return;
 
-    _isRetrying = false;
+    _playbackLease?.dispose();
+    _playbackLease = null;
+    await _betterPlayerController?.pause();
+    if (!isCurrent()) return;
+    setState(() => _sessionReplaced = false);
+    final lease = await claimPlaybackSession();
+    if (!mounted || requestId != _playbackRequestId) {
+      lease?.dispose();
+      return;
+    }
+    if (lease == null) {
+      setState(() {
+        _errorText = 'تعذر بدء المشاهدة';
+        _retryMessage = '';
+        _webStreamUrl = null;
+      });
+      return;
+    }
+    final playbackUrl = playbackUrlWithSession(playbackSource, lease.id);
+    _playbackLease = lease;
+    lease.monitor(onReplaced: () {
+      if (!isCurrent()) return;
+      _playbackRequestId++;
+      _betterPlayerController?.dispose();
+      _betterPlayerController = null;
+      setState(() {
+        _sessionReplaced = true;
+        _webStreamUrl = null;
+        _showMenu = false;
+        _errorText = '';
+        _retryMessage = '';
+      });
+    });
+
     setState(() {
       // _isLoading = true;
       _errorText = '';
       _retryMessage = '';
     });
 
-    try {
-      if (kIsWeb) {
-        SharedPrefController().updateLastUrl(lastUrl: url);
-        SharedPrefController().updateStreamName(streamName: name);
-        setState(() {
-          _webStreamUrl = url;
-          _webStreamName = name;
-        });
-        return;
-      }
-      await _betterPlayerController?.pause();
+    if (kIsWeb) {
+      SharedPrefController().updateLastUrl(lastUrl: playbackSource);
+      SharedPrefController().updateStreamName(streamName: name);
+      setState(() {
+        _webStreamUrl = playbackUrl;
+        _webStreamName = name;
+      });
+      return;
+    }
 
-      final dataSource = BetterPlayerDataSource(
-        BetterPlayerDataSourceType.network,
-        streamUrlWithDeviceId(url),
-        liveStream: true,
-      );
+    final source = BetterPlayerDataSource(
+      BetterPlayerDataSourceType.network,
+      playbackUrl,
+      liveStream: true,
+      notificationConfiguration: BetterPlayerNotificationConfiguration(
+        showNotification: true,
+        title: name,
+        author: "Stream Live",
+      ),
+    );
 
-      if (_betterPlayerController != null) {
-        await _betterPlayerController?.setupDataSource(dataSource);
-        await _betterPlayerController?.setVolume(1.0);
-        await _betterPlayerController?.play();
-      } else {
-        BetterPlayerDataSource dataSource = BetterPlayerDataSource(
-          BetterPlayerDataSourceType.network,
-          url,
-          liveStream: true,
-          notificationConfiguration:
-              const BetterPlayerNotificationConfiguration(
-            showNotification: true,
-            title: "IPTV Stream",
-            author: "Stream Live",
-          ),
-        );
-        _betterPlayerController = BetterPlayerController(
+    // Reconnect using the same lease. Only a viewer's new channel selection
+    // may claim the account from another device.
+    for (var attempt = 1; isCurrent(); attempt++) {
+      try {
+        final controller = _betterPlayerController ??= BetterPlayerController(
           const BetterPlayerConfiguration(
             deviceOrientationsAfterFullScreen: [
               DeviceOrientation.landscapeLeft,
@@ -963,58 +950,38 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
               DeviceOrientation.landscapeRight
             ],
             aspectRatio: 16 / 9,
-            autoPlay: true,
+            autoPlay: false,
             looping: false,
             handleLifecycle: true,
             allowedScreenSleep: false,
-
-            fullScreenByDefault: false,
-            // autoDetectFullscreenDeviceOrientation: true,
             fit: BoxFit.contain,
           ),
-          betterPlayerDataSource: dataSource,
         );
-        await _betterPlayerController?.setVolume(1.0);
-        _betterPlayerController?.addEventsListener((event) async {
-          print(
-              '========================================event 2 ${event.betterPlayerEventType}');
-          await enableWakeLock();
-        });
+        await controller.setupDataSource(source);
+        if (!isCurrent()) return;
+        await controller.setVolume(1.0);
+        if (!isCurrent()) return;
+        await controller.play();
+        if (!isCurrent()) return;
+        SharedPrefController().updateLastUrl(lastUrl: playbackSource);
+        SharedPrefController().updateStreamName(streamName: name);
+        SharedPrefController().updateSelectedCategoryIndex(
+          selectedCategoryIndex: homeGetxController.categoryIndex.value,
+        );
+        setState(() => _errorText = '');
+        return;
+      } catch (_) {
+        if (!isCurrent()) return;
+        if (attempt == 3) {
+          setState(() {
+            _errorText = 'تعذّر تشغيل القناة';
+            _retryMessage = 'تحقّق من الاتصال أو اختر قناة أخرى.';
+          });
+          return;
+        }
+        setState(() => _errorText = 'جارٍ إعادة الاتصال بالقناة…');
+        await Future.delayed(const Duration(seconds: 5));
       }
-      // Update shared preferences after successful attempt to play
-      SharedPrefController().updateLastUrl(lastUrl: url);
-      SharedPrefController().updateStreamName(streamName: name);
-      SharedPrefController().updateSelectedCategoryIndex(
-        selectedCategoryIndex: homeGetxController.categoryIndex.value,
-      );
-    } catch (e) {
-      _handlePlaybackError('فشل التحميل، سيتم إعادة المحاولة خلال 5 ثوانٍ');
-    } finally {
-      setState(() {
-        // _isLoading = false;
-      });
-    }
-  }
-
-  void _retryStream(String url, String name) async {
-    if (_retryCount < 2) {
-      _retryCount++;
-      _isRetrying = true;
-      setState(() {
-        // _isLoading = true;
-        _errorText = 'إعادة المحاولة رقم $_retryCount...';
-      });
-      await Future.delayed(const Duration(seconds: 1));
-      _playStream(url, name);
-    } else {
-      _isRetrying = false;
-      setState(() {
-        _errorText = 'يجب عليك الاشتراك لمشاهدة هذه القناة';
-        _retryMessage =
-            'تأكد من اشتراكك أو جودة الاتصال بالإنترنت، أو تواصل معنا للاشتراك والدعم الفني.';
-        // _isLoading = false;
-      });
-      await _betterPlayerController?.pause();
     }
   }
 

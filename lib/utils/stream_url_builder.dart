@@ -3,7 +3,6 @@ import 'package:iptv/shared_preferences/shared_pref_controller.dart';
 
 String streamPlaybackUrl(
   StreamModel stream, {
-  bool preferWebHls = false,
   bool browserCompatible = false,
 }) {
   final directSource = directPlaybackUrl(stream.directSource);
@@ -17,7 +16,6 @@ String streamPlaybackUrl(
     extension: type == 'live'
         ? null
         : streamPlaybackExtension(stream, browserCompatible: browserCompatible),
-    preferWebHls: preferWebHls,
   );
 }
 
@@ -40,7 +38,63 @@ String streamPlaybackExtension(
 String directPlaybackUrl(dynamic source) {
   final normalized = _normalizeDirectSource(source);
   if (normalized.isEmpty) return '';
-  return _addDeviceIdToAppStream(normalized);
+  return normalizeLivePlaybackUrl(_addDeviceIdToAppStream(normalized));
+}
+
+/// Old app versions saved our generated live HLS URLs. That endpoint builds a
+/// synthetic playlist over a continuous TS stream, so normalize those URLs to
+/// the direct TS endpoint consumed by mpegts.js.
+String normalizeLivePlaybackUrl(String source) {
+  final uri = Uri.tryParse(source);
+  if (uri == null) return source;
+
+  const appStreamHosts = {
+    'streams.alkmal.com',
+    'iptv.alkmal.com',
+    'alkmal.com',
+  };
+  final configuredHost = _serverBaseUri()?.host.toLowerCase();
+  final isPlatformHost = appStreamHosts.contains(uri.host.toLowerCase()) ||
+      (configuredHost != null && uri.host.toLowerCase() == configuredHost);
+  final segments = uri.pathSegments.toList();
+  if (!isPlatformHost ||
+      !segments.any((segment) => segment.toLowerCase() == 'live') ||
+      segments.isEmpty ||
+      !segments.last.toLowerCase().endsWith('.m3u8')) {
+    return source;
+  }
+
+  final lastSegment = segments.last;
+  segments[segments.length - 1] =
+      '${lastSegment.substring(0, lastSegment.length - 5)}.ts';
+  return uri.replace(pathSegments: segments).toString();
+}
+
+String playbackUrlWithSession(String source, String sessionId) {
+  final uri = Uri.tryParse(source);
+  final baseUri = _serverBaseUri();
+  const appStreamHosts = {
+    'streams.alkmal.com',
+    'iptv.alkmal.com',
+    'alkmal.com',
+  };
+  final isPlatformHost = uri != null &&
+      (appStreamHosts.contains(uri.host.toLowerCase()) ||
+          (baseUri != null &&
+              uri.host.toLowerCase() == baseUri.host.toLowerCase()));
+  final isMediaPath = uri != null &&
+      uri.pathSegments.any((segment) =>
+          {'live', 'movie', 'series'}.contains(segment.toLowerCase()));
+  if (uri == null ||
+      sessionId.trim().isEmpty ||
+      !isPlatformHost ||
+      !isMediaPath) {
+    return source;
+  }
+
+  final query = Map<String, String>.from(uri.queryParameters)
+    ..['playback-session'] = sessionId;
+  return uri.replace(queryParameters: query).toString();
 }
 
 String _addDeviceIdToAppStream(String source) {
@@ -74,7 +128,6 @@ String contentPlaybackUrl({
   required Object? contentId,
   required String type,
   String? extension,
-  bool preferWebHls = false,
 }) {
   final preferences = SharedPrefController();
   final id = contentId?.toString().trim() ?? '';
@@ -91,10 +144,11 @@ String contentPlaybackUrl({
   final baseUri = _serverBaseUri();
   if (baseUri == null) return '';
 
-  final normalizedExtension = _normalizeExtension(
-    extension ??
-        (normalizedType == 'live' ? (preferWebHls ? 'm3u8' : 'ts') : 'mp4'),
-  );
+  // This proxy's .m3u8 route wraps a continuous TS source in fake segments.
+  // Live playback must use the original TS endpoint; m3u8 direct sources are
+  // still supported by WebHlsPlayer when they come from an external provider.
+  final normalizedExtension =
+      normalizedType == 'live' ? 'ts' : _normalizeExtension(extension ?? 'mp4');
   final fileName = '$id.$normalizedExtension';
   final deviceId = preferences.deviceId?.trim() ?? '';
   final pathPrefix = baseUri.pathSegments

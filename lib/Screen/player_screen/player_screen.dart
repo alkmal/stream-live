@@ -7,20 +7,20 @@ import 'package:better_player_plus/better_player_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:iptv/Widget/web_hls_player.dart';
-import 'package:iptv/api/api_helper.dart';
 import 'package:iptv/Widget/main_image_widget.dart';
 import 'package:iptv/app_material/app_colors.dart';
 import 'package:iptv/app_material/app_styles.dart';
 import 'package:iptv/database/database_helper.dart';
 import 'package:iptv/model/series_details_model.dart';
-import 'package:iptv/utils/app_helper.dart';
 import 'package:iptv/utils/friendly_routes.dart';
+import 'package:iptv/utils/playback_access.dart';
 import 'package:iptv/utils/stream_url_builder.dart';
 
 class PlayerScreen extends StatefulWidget {
   final String videoUrl;
   final String title;
   final String? seriesId;
+  final bool managePlaybackSession;
   // final String mainTitle;
   final List<Counts>? episodes;
 
@@ -29,6 +29,7 @@ class PlayerScreen extends StatefulWidget {
     required this.videoUrl,
     required this.title,
     this.seriesId,
+    this.managePlaybackSession = true,
     // required this.mainTitle,
     this.episodes,
   });
@@ -37,12 +38,15 @@ class PlayerScreen extends StatefulWidget {
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
-class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
+class _PlayerScreenState extends State<PlayerScreen> {
   String title = '';
-  late String _webVideoUrl;
+  String _webVideoUrl = '';
+  String _playbackError = '';
+  PlaybackSessionLease? _playbackLease;
   BetterPlayerController? _controller;
   bool _showEpisodes = false;
-  late BetterPlayerDataSource dataSource;
+  int _playbackRequest = 0;
+  bool _sessionReplaced = false;
   Timer? timer;
   final FluWakeLock fluWakeLock = FluWakeLock();
 
@@ -59,68 +63,114 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
     super.initState();
     // fluWakeLock.enable();
     title = widget.title;
-    _webVideoUrl = widget.videoUrl;
-    if (kIsWeb) {
-      return;
+    if (!kIsWeb) {
+      timer = Timer.periodic(const Duration(seconds: 1), (_) => saveProgress());
     }
-    dataSource = BetterPlayerDataSource(
-      BetterPlayerDataSourceType.network,
-      widget.videoUrl,
-      liveStream: false,
-    );
-    _controller = BetterPlayerController(
-      const BetterPlayerConfiguration(
-        deviceOrientationsAfterFullScreen: [
-          DeviceOrientation.landscapeLeft,
-          DeviceOrientation.landscapeRight
-        ],
-        deviceOrientationsOnFullScreen: [
-          DeviceOrientation.landscapeLeft,
-          DeviceOrientation.landscapeRight
-        ],
-        autoPlay: true,
-        aspectRatio: 16 / 9,
-        fit: BoxFit.contain,
-        // allowedScreenSleep: false,
-        controlsConfiguration: BetterPlayerControlsConfiguration(
-          enableSkips: true,
-          enableQualities: true,
-          enableSubtitles: false,
-        ),
-      ),
-    );
-    _controller?.setVolume(1.0);
-    _controller?.addEventsListener((event) async {
-      await enableWakeLock();
-      if (event.betterPlayerEventType == BetterPlayerEventType.exception) {
-        _handlePlayerError();
-      }
-    });
-    timer = Timer.periodic(
-      const Duration(seconds: 1),
-      (timer) {
-        saveProgress();
-      },
-    );
-    initializePlayer();
+    _startPlayback(widget.videoUrl, widget.title, resume: true);
   }
 
-  void initializePlayer() async {
-    if (kIsWeb) return;
-    String videoId = _extractVideoId(widget.videoUrl);
-    int? lastPosition = await getLastWatchedPosition(videoId);
+  void _discardController() {
+    final controller = _controller;
+    _controller = null;
+    controller?.dispose(forceDispose: true);
+  }
 
-    await _controller?.setupDataSource(dataSource);
-    await _controller?.setVolume(1.0);
+  Future<void> _startPlayback(String url, String newTitle,
+      {bool resume = false}) async {
+    final request = ++_playbackRequest;
+    bool isCurrent() => mounted && request == _playbackRequest;
+    _discardController();
+    _playbackLease?.dispose();
+    _playbackLease = null;
+    setState(() {
+      title = newTitle;
+      _sessionReplaced = false;
+      _showEpisodes = false;
+      _playbackError = '';
+      _webVideoUrl = '';
+    });
 
-    if (lastPosition != null && lastPosition > 5) {
-      // تأخير بسيط للتأكد من جاهزية الفيديو
-      await Future.delayed(const Duration(milliseconds: 300));
-      _controller?.seekTo(Duration(seconds: lastPosition));
+    final lease =
+        widget.managePlaybackSession ? await claimPlaybackSession() : null;
+    if (!isCurrent()) {
+      lease?.dispose();
+      return;
+    }
+    if (widget.managePlaybackSession && lease == null) {
+      setState(() => _playbackError = 'تعذر بدء المشاهدة');
+      return;
+    }
+    _playbackLease = lease;
+    lease?.monitor(onReplaced: () {
+      if (!isCurrent()) return;
+      _playbackRequest++;
+      _discardController();
+      setState(() {
+        _webVideoUrl = '';
+        _playbackError = '';
+        _showEpisodes = false;
+        _sessionReplaced = true;
+      });
+    });
+
+    final playbackUrl =
+        lease == null ? url : playbackUrlWithSession(url, lease.id);
+    if (kIsWeb) {
+      setState(() => _webVideoUrl = playbackUrl);
+      return;
     }
 
-    _controller?.play();
-    setState(() {});
+    try {
+      final lastPosition =
+          resume ? await getLastWatchedPosition(_extractVideoId(url)) : null;
+      if (!isCurrent()) return;
+      final controller = BetterPlayerController(
+        const BetterPlayerConfiguration(
+          autoDispose: false,
+          autoPlay: false,
+          deviceOrientationsAfterFullScreen: [
+            DeviceOrientation.landscapeLeft,
+            DeviceOrientation.landscapeRight,
+          ],
+          deviceOrientationsOnFullScreen: [
+            DeviceOrientation.landscapeLeft,
+            DeviceOrientation.landscapeRight,
+          ],
+          aspectRatio: 16 / 9,
+          fit: BoxFit.contain,
+          controlsConfiguration: BetterPlayerControlsConfiguration(
+            enableSkips: true,
+            enableQualities: true,
+            enableSubtitles: false,
+          ),
+        ),
+      );
+      _controller = controller;
+      controller.addEventsListener((event) {
+        if (!isCurrent()) return;
+        if (event.betterPlayerEventType == BetterPlayerEventType.exception) {
+          _handlePlayerError();
+        } else if (event.betterPlayerEventType == BetterPlayerEventType.play) {
+          unawaited(enableWakeLock());
+        }
+      });
+      setState(() {});
+      await controller.setupDataSource(BetterPlayerDataSource(
+        BetterPlayerDataSourceType.network,
+        playbackUrl,
+        liveStream: false,
+      ));
+      if (!isCurrent()) return;
+      await controller.setVolume(1.0);
+      if (!isCurrent()) return;
+      if (lastPosition != null && lastPosition > 5) {
+        await controller.seekTo(Duration(seconds: lastPosition));
+        if (!isCurrent()) return;
+      }
+      await controller.play();
+    } catch (_) {
+      if (isCurrent()) _handlePlayerError();
+    }
   }
 
   Future<int?> getLastWatchedPosition(String videoId) async {
@@ -158,28 +208,8 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
         );
         return;
       }
-      setState(() {
-        title = newTitle;
-        _webVideoUrl = url;
-        _showEpisodes = false;
-      });
-      return;
     }
-    setState(() {
-      title = newTitle;
-    });
-    _controller?.pause();
-    final dataSource = BetterPlayerDataSource(
-      BetterPlayerDataSourceType.network,
-      url,
-      liveStream: false,
-    );
-    _controller?.addEventsListener((event) async {
-      await enableWakeLock();
-    });
-    await _controller?.setupDataSource(dataSource);
-    await _controller?.setVolume(1.0);
-    await _controller?.play();
+    await _startPlayback(url, newTitle);
   }
 
   String _episodeUrl(Counts episode) {
@@ -222,7 +252,9 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
     saveProgress();
     // fluWakeLock.disable();
     timer?.cancel();
-    _controller?.dispose();
+    _playbackLease?.dispose();
+    _playbackRequest++;
+    _discardController();
     super.dispose();
   }
 
@@ -245,14 +277,42 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
         body: Stack(
           children: [
             Positioned.fill(
-              child: WebHlsPlayer(
-                key: ValueKey(_webVideoUrl),
-                url: _webVideoUrl,
-                title: title,
-                isLive: false,
-                showMuteFullscreenControls: false,
-              ),
+              child: _webVideoUrl.isEmpty
+                  ? const ColoredBox(color: Colors.black)
+                  : WebHlsPlayer(
+                      key: ValueKey(_webVideoUrl),
+                      url: _webVideoUrl,
+                      title: title,
+                      isLive: false,
+                      showMuteFullscreenControls: false,
+                    ),
             ),
+            if (_sessionReplaced)
+              const Positioned.fill(child: PlaybackStoppedNotice())
+            else if (_webVideoUrl.isEmpty && _playbackError.isEmpty)
+              const Positioned.fill(
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            if (_playbackError.isNotEmpty)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: Colors.black.withValues(alpha: .82),
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        _playbackError,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             PositionedDirectional(
               top: 12,
               start: 12,
@@ -453,12 +513,39 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
         onDoubleTap: _toggleEpisodes,
         child: Stack(
           children: [
-            Center(
-              child: AspectRatio(
-                aspectRatio: 16 / 9,
-                child: BetterPlayer(controller: _controller!),
+            if (_sessionReplaced)
+              const Positioned.fill(child: PlaybackStoppedNotice())
+            else
+              Center(
+                child: _controller == null
+                    ? const CircularProgressIndicator()
+                    : AspectRatio(
+                        aspectRatio: 16 / 9,
+                        child: BetterPlayer(
+                            key: ObjectKey(_controller),
+                            controller: _controller!),
+                      ),
               ),
-            ),
+            if (_playbackError.isNotEmpty)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: Colors.black.withValues(alpha: .82),
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        _playbackError,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             PositionedDirectional(
               top: 12,
               start: 12,
@@ -655,35 +742,8 @@ class _PlayerScreenState extends State<PlayerScreen> with ApiHelper, AppHelper {
   }
 
   void _handlePlayerError() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      try {
-        Get.defaultDialog(
-          title: "تنبيه",
-          titleStyle: AppStyles().font18(
-            fontWeight: FontWeight.bold,
-            color: AppColors.redColor,
-          ),
-          content: const Text(
-            "يجب عليك الاشتراك لمشاهدة هذا المحتوى.\nإذا كنت مشتركاً بالفعل واستمر الخطأ يرجى التواصل معنا.",
-            textAlign: TextAlign.center,
-          ),
-          textConfirm: "تواصل معنا للاشتراك",
-          textCancel: "إلغاء",
-          confirmTextColor: Colors.white,
-          buttonColor: AppColors.primryColor,
-          onConfirm: () {
-            try {
-              Get.back(); // close dialog
-              contactDialog();
-            } catch (_) {}
-          },
-          onCancel: () {
-            try {
-              Get.back();
-            } catch (_) {}
-          },
-        );
-      } catch (_) {}
-    });
+    if (!mounted || _sessionReplaced || _playbackError.isNotEmpty) return;
+    setState(() =>
+        _playbackError = 'تعذّر تشغيل الفيديو. تحقّق من الاتصال ثم أعد فتحه.');
   }
 }
