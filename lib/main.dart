@@ -27,6 +27,20 @@ import 'package:iptv/shared_preferences/shared_pref_controller.dart';
 import 'firebase_options.dart';
 import 'package:iptv/controller/internet_connection_getx_controller.dart';
 
+String _initialAppRoute() {
+  if (!kIsWeb) return '/SplashScreen';
+
+  final browserUrl = Uri.base.toString();
+  final hashIndex = browserUrl.indexOf('#');
+  if (hashIndex < 0 || hashIndex == browserUrl.length - 1) {
+    return '/SplashScreen';
+  }
+
+  final route = browserUrl.substring(hashIndex + 1);
+  if (route.isEmpty || route == '/') return '/SplashScreen';
+  return route.startsWith('/') ? route : '/$route';
+}
+
 // flutter build apk --release --no-shrink
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -133,7 +147,7 @@ class IPTV extends StatelessWidget {
             backgroundColor: Colors.transparent),
         colorSchemeSeed: AppColors.primryColor,
       ),
-      initialRoute: '/SplashScreen',
+      initialRoute: _initialAppRoute(),
       unknownRoute:
           GetPage(name: '/unknown', page: () => const UnknownRouteScreen()),
       // home: OtpVerificationScreen(phoneNumber: "+1234567890"),
