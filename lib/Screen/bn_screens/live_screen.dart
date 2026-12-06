@@ -94,15 +94,23 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
   Future<void> _ensureWebListLoaded() async {
     if (!mounted) return;
     if (homeGetxController.categories.isEmpty) {
-      await homeGetxController.getCategories(load: false);
+      await homeGetxController.getCategories();
     }
     if (homeGetxController.streams.isEmpty) {
-      await homeGetxController.getStreams(load: false);
+      await homeGetxController.getStreams();
     }
-    if (homeGetxController.streamsFilterd.isEmpty &&
-        homeGetxController.categories.isNotEmpty) {
-      homeGetxController.filterStreams(load: false);
+
+    homeGetxController.filterStreams();
+    final hasCategoryForStream = homeGetxController.streams.any((stream) =>
+        homeGetxController.categories.any(
+            (category) => category.categoryId == stream.categoryId));
+    if (homeGetxController.streams.isNotEmpty && !hasCategoryForStream) {
+      // A browser can retain an old SQLite catalog whose category IDs no
+      // longer match its cached streams. Reload both sides together so the
+      // live list does not stay blank even though the server has channels.
+      await _refreshWebChannelCatalog(clearCache: true);
     }
+
     if (!_initialPlaybackRequested &&
         (_webStreamUrl == null || _webStreamUrl!.isEmpty) &&
         homeGetxController.streamsFilterd.isNotEmpty) {
@@ -112,6 +120,12 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
       final url = streamPlaybackUrl(firstStream);
       _playStream(url, firstStream.name ?? '', stream: firstStream);
     }
+  }
+
+  Future<void> _refreshWebChannelCatalog({bool clearCache = false}) async {
+    await homeGetxController.getCategories(clearData: clearCache);
+    await homeGetxController.getStreams(clearData: clearCache);
+    homeGetxController.filterStreams();
   }
 
   // void _initializeWakeLock() {
@@ -318,10 +332,8 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
                                               .isLoadingSeriesStream.value) {
                                         return;
                                       }
-                                      homeGetxController.getCategories(
-                                          clearData: true);
-                                      await homeGetxController.getStreams(
-                                          clearData: true);
+                                      await _refreshWebChannelCatalog(
+                                          clearCache: true);
                                     },
                                     child: Text(
                                       'تحديث القنوات',
@@ -732,11 +744,9 @@ class _LiveScreenState extends State<LiveScreen> with AppHelper, ApiHelper {
                                             )),
                                         const SizedBox(height: 10),
                                         TextButton(
-                                          onPressed: () {
-                                            homeGetxController.getCategories(
-                                                clearData: true);
-                                            homeGetxController.getStreams(
-                                                clearData: true);
+                                          onPressed: () async {
+                                            await _refreshWebChannelCatalog(
+                                                clearCache: true);
                                           },
                                           child: Text(
                                             'تحديث',
